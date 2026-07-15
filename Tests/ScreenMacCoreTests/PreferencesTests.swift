@@ -58,6 +58,11 @@ import Carbon.HIToolbox
     let all = HotKeyCombo(keyCode: UInt32(kVK_ANSI_A),
                           carbonModifiers: UInt32(controlKey | optionKey | shiftKey | cmdKey))
     #expect(all.display == "⌃⌥⇧⌘A")
+    #expect(HotKeyCombo(keyCode: UInt32(kVK_Escape), carbonModifiers: UInt32(cmdKey)).display == "⌘⎋")
+    #expect(HotKeyCombo(keyCode: UInt32(kVK_F5), carbonModifiers: UInt32(optionKey)).display == "⌥F5")
+    #expect(HotKeyCombo(keyCode: UInt32(kVK_LeftArrow), carbonModifiers: UInt32(controlKey)).display == "⌃←")
+    #expect(HotKeyCombo(keyCode: UInt32(kVK_Delete), carbonModifiers: UInt32(cmdKey)).display == "⌘⌫")
+    #expect(HotKeyCombo(keyCode: UInt32(kVK_PageDown), carbonModifiers: UInt32(cmdKey)).display == "⌘⇟")
 }
 
 @Test func hotKeyComboCodable() throws {

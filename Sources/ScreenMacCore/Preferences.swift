@@ -32,24 +32,34 @@ struct HotKeyCombo: Codable, Equatable {
         return c
     }
 
+    private static let keyNames: [UInt32: String] = [
+        UInt32(kVK_ANSI_A): "A", UInt32(kVK_ANSI_B): "B", UInt32(kVK_ANSI_C): "C",
+        UInt32(kVK_ANSI_D): "D", UInt32(kVK_ANSI_E): "E", UInt32(kVK_ANSI_F): "F",
+        UInt32(kVK_ANSI_G): "G", UInt32(kVK_ANSI_H): "H", UInt32(kVK_ANSI_I): "I",
+        UInt32(kVK_ANSI_J): "J", UInt32(kVK_ANSI_K): "K", UInt32(kVK_ANSI_L): "L",
+        UInt32(kVK_ANSI_M): "M", UInt32(kVK_ANSI_N): "N", UInt32(kVK_ANSI_O): "O",
+        UInt32(kVK_ANSI_P): "P", UInt32(kVK_ANSI_Q): "Q", UInt32(kVK_ANSI_R): "R",
+        UInt32(kVK_ANSI_S): "S", UInt32(kVK_ANSI_T): "T", UInt32(kVK_ANSI_U): "U",
+        UInt32(kVK_ANSI_V): "V", UInt32(kVK_ANSI_W): "W", UInt32(kVK_ANSI_X): "X",
+        UInt32(kVK_ANSI_Y): "Y", UInt32(kVK_ANSI_Z): "Z",
+        UInt32(kVK_ANSI_0): "0", UInt32(kVK_ANSI_1): "1", UInt32(kVK_ANSI_2): "2",
+        UInt32(kVK_ANSI_3): "3", UInt32(kVK_ANSI_4): "4", UInt32(kVK_ANSI_5): "5",
+        UInt32(kVK_ANSI_6): "6", UInt32(kVK_ANSI_7): "7", UInt32(kVK_ANSI_8): "8",
+        UInt32(kVK_ANSI_9): "9",
+        UInt32(kVK_Space): "Space", UInt32(kVK_Return): "↩", UInt32(kVK_Tab): "⇥",
+        UInt32(kVK_Escape): "⎋", UInt32(kVK_Delete): "⌫", UInt32(kVK_ForwardDelete): "⌦",
+        UInt32(kVK_LeftArrow): "←", UInt32(kVK_RightArrow): "→",
+        UInt32(kVK_UpArrow): "↑", UInt32(kVK_DownArrow): "↓",
+        UInt32(kVK_Home): "↖", UInt32(kVK_End): "↘",
+        UInt32(kVK_PageUp): "⇞", UInt32(kVK_PageDown): "⇟",
+        UInt32(kVK_F1): "F1", UInt32(kVK_F2): "F2", UInt32(kVK_F3): "F3",
+        UInt32(kVK_F4): "F4", UInt32(kVK_F5): "F5", UInt32(kVK_F6): "F6",
+        UInt32(kVK_F7): "F7", UInt32(kVK_F8): "F8", UInt32(kVK_F9): "F9",
+        UInt32(kVK_F10): "F10", UInt32(kVK_F11): "F11", UInt32(kVK_F12): "F12"
+    ]
+
     static func keyName(for keyCode: UInt32) -> String {
-        let names: [UInt32: String] = [
-            UInt32(kVK_ANSI_A): "A", UInt32(kVK_ANSI_B): "B", UInt32(kVK_ANSI_C): "C",
-            UInt32(kVK_ANSI_D): "D", UInt32(kVK_ANSI_E): "E", UInt32(kVK_ANSI_F): "F",
-            UInt32(kVK_ANSI_G): "G", UInt32(kVK_ANSI_H): "H", UInt32(kVK_ANSI_I): "I",
-            UInt32(kVK_ANSI_J): "J", UInt32(kVK_ANSI_K): "K", UInt32(kVK_ANSI_L): "L",
-            UInt32(kVK_ANSI_M): "M", UInt32(kVK_ANSI_N): "N", UInt32(kVK_ANSI_O): "O",
-            UInt32(kVK_ANSI_P): "P", UInt32(kVK_ANSI_Q): "Q", UInt32(kVK_ANSI_R): "R",
-            UInt32(kVK_ANSI_S): "S", UInt32(kVK_ANSI_T): "T", UInt32(kVK_ANSI_U): "U",
-            UInt32(kVK_ANSI_V): "V", UInt32(kVK_ANSI_W): "W", UInt32(kVK_ANSI_X): "X",
-            UInt32(kVK_ANSI_Y): "Y", UInt32(kVK_ANSI_Z): "Z",
-            UInt32(kVK_ANSI_0): "0", UInt32(kVK_ANSI_1): "1", UInt32(kVK_ANSI_2): "2",
-            UInt32(kVK_ANSI_3): "3", UInt32(kVK_ANSI_4): "4", UInt32(kVK_ANSI_5): "5",
-            UInt32(kVK_ANSI_6): "6", UInt32(kVK_ANSI_7): "7", UInt32(kVK_ANSI_8): "8",
-            UInt32(kVK_ANSI_9): "9",
-            UInt32(kVK_Space): "Space", UInt32(kVK_Return): "↩", UInt32(kVK_Tab): "⇥"
-        ]
-        return names[keyCode] ?? "key\(keyCode)"
+        keyNames[keyCode] ?? "key\(keyCode)"
     }
 }
 
@@ -64,6 +74,13 @@ final class Preferences: ObservableObject {
     static let shared = Preferences()
 
     private let defaults: UserDefaults
+
+    private enum ZoomDefault {
+        static let scale = 1.6
+        static let hold = 1.8
+        static let smoothing = 0.16
+    }
+
     private enum K {
         static let fps = "fps"
         static let systemAudio = "captureSystemAudio"
@@ -90,14 +107,16 @@ final class Preferences: ObservableObject {
     @Published var saveDirectoryPath: String? { didSet { defaults.set(saveDirectoryPath, forKey: K.saveDirectory) } }
     @Published var showPanelAfterStop: Bool { didSet { defaults.set(showPanelAfterStop, forKey: K.showPanelAfterStop) } }
 
+    /// Prefer `Preferences.shared` in production code; this initializer exists so
+    /// tests can inject an isolated `UserDefaults` suite.
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         fps = defaults.object(forKey: K.fps) as? Int ?? 60
         captureSystemAudio = defaults.object(forKey: K.systemAudio) as? Bool ?? true
         captureMicrophone = defaults.object(forKey: K.microphone) as? Bool ?? true
-        zoomScale = defaults.object(forKey: K.zoomScale) as? Double ?? 1.6
-        zoomHold = defaults.object(forKey: K.zoomHold) as? Double ?? 1.8
-        zoomSmoothing = defaults.object(forKey: K.zoomSmoothing) as? Double ?? 0.16
+        zoomScale = defaults.object(forKey: K.zoomScale) as? Double ?? ZoomDefault.scale
+        zoomHold = defaults.object(forKey: K.zoomHold) as? Double ?? ZoomDefault.hold
+        zoomSmoothing = defaults.object(forKey: K.zoomSmoothing) as? Double ?? ZoomDefault.smoothing
         recordHotKey = Self.loadCombo(defaults, K.recordHotKey) ?? .defaultRecord
         manualZoomHotKey = Self.loadCombo(defaults, K.manualZoomHotKey) ?? .defaultManualZoom
         language = AppLanguage(rawValue: defaults.string(forKey: K.language) ?? "") ?? .system
@@ -116,9 +135,9 @@ final class Preferences: ObservableObject {
     }
 
     func resetZoomDefaults() {
-        zoomScale = 1.6
-        zoomHold = 1.8
-        zoomSmoothing = 0.16
+        zoomScale = ZoomDefault.scale
+        zoomHold = ZoomDefault.hold
+        zoomSmoothing = ZoomDefault.smoothing
     }
 
     private static func loadCombo(_ d: UserDefaults, _ key: String) -> HotKeyCombo? {
