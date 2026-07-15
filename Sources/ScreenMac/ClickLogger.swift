@@ -1,0 +1,84 @@
+import AppKit
+import CoreMedia
+
+/// Records left-mouse-down locations during a capture so the zoom pass can
+/// automatically punch in on whatever the user clicked — the core Cap-style move.
+///
+/// Uses a global NSEvent monitor, which (unlike a CGEvent tap) needs no
+/// Accessibility / Input-Monitoring permission for mouse events.
+final class ClickLogger {
+
+    struct Keyframe: Codable {
+        let time: Double      // seconds from recording start
+        let x: Double         // normalized 0...1 (screen space, top-left origin)
+        let y: Double
+        /// nil / "click" = transient auto-zoom; "zin"/"zout" = sustained manual
+        /// zoom toggled by hotkey.
+        var kind: String?
+    }
+
+    private var monitor: Any?
+    private var keyframes: [Keyframe] = []
+    private var startHost: CMTime = .zero
+    private var wallStart: Date?
+    private var manualZoomedIn = false
+
+    func start() {
+        keyframes.removeAll()
+        manualZoomedIn = false
+        wallStart = Date()
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] event in
+            self?.record(event)
+        }
+    }
+
+    /// Called by the zoom hotkey during recording: first press zooms in on the
+    /// cursor and stays there; next press zooms back out.
+    func toggleManualZoom() {
+        guard let wallStart else { return }
+        let t = Date().timeIntervalSince(wallStart)
+        let (nx, ny) = normalizedCursor()
+        manualZoomedIn.toggle()
+        keyframes.append(Keyframe(time: t, x: nx, y: ny, kind: manualZoomedIn ? "zin" : "zout"))
+    }
+
+    /// Anchor the timeline to the first video PTS so click times line up with frames.
+    func markStart(_ pts: CMTime) {
+        startHost = pts
+        wallStart = Date()
+    }
+
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+
+    private func record(_ event: NSEvent) {
+        guard let wallStart else { return }
+        let t = Date().timeIntervalSince(wallStart)
+        let (nx, ny) = normalizedCursor()
+        keyframes.append(Keyframe(time: t, x: nx, y: ny, kind: "click"))
+    }
+
+    /// Current cursor as a top-left-origin 0...1 point on its screen.
+    private func normalizedCursor() -> (Double, Double) {
+        let loc = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { NSMouseInRect(loc, $0.frame, false) }
+            ?? NSScreen.main
+        guard let frame = screen?.frame else { return (0.5, 0.5) }
+        let nx = (loc.x - frame.minX) / frame.width
+        let ny = 1.0 - (loc.y - frame.minY) / frame.height
+        return (Double(nx), Double(ny))
+    }
+
+    func write(besideRecording url: URL, recordingStart: CMTime) {
+        let sidecar = url.deletingPathExtension().appendingPathExtension("zoom.json")
+        do {
+            let data = try JSONEncoder().encode(keyframes)
+            try data.write(to: sidecar)
+            NSLog("[ScreenMac] wrote \(keyframes.count) zoom keyframes -> \(sidecar.lastPathComponent)")
+        } catch {
+            NSLog("[ScreenMac] failed to write zoom keyframes: \(error)")
+        }
+    }
+}

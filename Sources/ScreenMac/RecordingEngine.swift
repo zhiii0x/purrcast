@@ -1,0 +1,344 @@
+import ScreenCaptureKit
+import AVFoundation
+import CoreMedia
+import CoreGraphics
+import Carbon.HIToolbox
+import AppKit
+
+/// Captures the main display + system audio + microphone through ScreenCaptureKit
+/// and muxes them into a QuickTime (.mov) file with AVAssetWriter.
+///
+/// Audio is written as two separate tracks (system + mic) on purpose — that keeps
+/// the door open for independent level control in the zoom/edit pass later, the
+/// same way Cap keeps its tracks separate.
+/// What to capture. `.region` is expressed in AppKit main-screen points
+/// (bottom-left origin); `.window` carries a filter chosen via the system picker.
+enum CaptureTarget {
+    case fullScreen
+    case region(CGRect)
+    case window(SCContentFilter)
+}
+
+final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
+
+    enum EngineError: LocalizedError {
+        case noDisplay, writerInit, screenPermissionDenied
+
+        var errorDescription: String? {
+            switch self {
+            case .noDisplay:
+                return "No display was found to capture."
+            case .writerInit:
+                return "Could not set up the video writer."
+            case .screenPermissionDenied:
+                return """
+                Screen Recording permission is required.
+
+                Enable ScreenMac in:
+                System Settings ▸ Privacy & Security ▸ Screen Recording
+
+                Then quit and relaunch ScreenMac.
+                """
+            }
+        }
+    }
+
+    private var stream: SCStream?
+    private var writer: AVAssetWriter?
+    private var videoInput: AVAssetWriterInput?
+    private var systemAudioInput: AVAssetWriterInput?
+    private var micInput: AVAssetWriterInput?
+
+    private let sampleQueue = DispatchQueue(label: "tw.legacy.screenmac.samples")
+    private var sessionStarted = false
+    private var loggedFailure = false
+    private var zoomHotKey: HotKey?
+
+    private(set) var isRecording = false
+    private(set) var outputURL: URL?
+
+    /// Timeline of click positions (seconds from recording start + normalized point)
+    /// used later to drive automatic zoom.
+    private let clickLogger = ClickLogger()
+    private var recordingStart: CMTime = .zero
+
+    /// Called on the main queue whenever recording starts/stops.
+    var onStateChange: ((Bool) -> Void)?
+
+    // MARK: - Lifecycle
+
+    func start(target: CaptureTarget = .fullScreen) async throws {
+        guard !isRecording else { return }
+
+        // Trigger / verify the Screen Recording TCC prompt up front so a denial
+        // surfaces as a clear message instead of an SCStream error mid-setup.
+        let pre = CGPreflightScreenCaptureAccess()
+        NSLog("[ScreenMac] CGPreflightScreenCaptureAccess = \(pre)")
+        if !pre {
+            let granted = CGRequestScreenCaptureAccess()
+            NSLog("[ScreenMac] CGRequestScreenCaptureAccess = \(granted)")
+            if !granted { throw EngineError.screenPermissionDenied }
+        }
+
+        let (filter, pixelWidth, pixelHeight, sourceRect) = try await resolve(target)
+
+        let config = SCStreamConfiguration()
+        config.width = pixelWidth
+        config.height = pixelHeight
+        if let sourceRect { config.sourceRect = sourceRect }
+        config.showsCursor = true
+        config.pixelFormat = kCVPixelFormatType_32BGRA
+        config.minimumFrameInterval = CMTime(value: 1, timescale: 60) // 60 fps ceiling
+        config.queueDepth = 6
+
+        // System audio (macOS 13+)
+        config.capturesAudio = true
+        config.sampleRate = 48_000
+        config.channelCount = 2
+
+        // Microphone (macOS 15+) — no BlackHole needed.
+        config.captureMicrophone = true
+        // config.microphoneCaptureDeviceID = nil  // default input device
+
+        let url = Self.makeOutputURL()
+        try configureWriter(url: url, width: pixelWidth, height: pixelHeight)
+        outputURL = url
+        loggedFailure = false
+        debugLog("start: \(pixelWidth)x\(pixelHeight) -> \(url.lastPathComponent)")
+
+        let stream = SCStream(filter: filter, configuration: config, delegate: self)
+        try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: sampleQueue)
+        try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: sampleQueue)
+        try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: sampleQueue)
+        self.stream = stream
+
+        try await stream.startCapture()
+
+        clickLogger.start()
+
+        // ⌃⌥Z during recording: toggle a sustained manual zoom on the cursor.
+        zoomHotKey = HotKey(keyCode: UInt32(kVK_ANSI_Z),
+                            modifiers: UInt32(controlKey | optionKey)) { [weak self] in
+            self?.clickLogger.toggleManualZoom()
+        }
+        debugLog("zoom hotkey (Ctrl+Opt+Z) registered: \(zoomHotKey != nil)")
+
+        isRecording = true
+        await MainActor.run { self.onStateChange?(true) }
+    }
+
+    /// Resolve a target into (filter, pixelWidth, pixelHeight, sourceRect?).
+    /// HEVC needs even dimensions, so all sizes are rounded down to even.
+    private func resolve(_ target: CaptureTarget) async throws
+        -> (SCContentFilter, Int, Int, CGRect?) {
+
+        switch target {
+        case .window(let filter):
+            let scale = filter.pointPixelScale > 0 ? CGFloat(filter.pointPixelScale) : 2.0
+            let w = evenDown(filter.contentRect.width * scale)
+            let h = evenDown(filter.contentRect.height * scale)
+            debugLog("resolve window: \(filter.contentRect) scale=\(scale) -> \(w)x\(h)")
+            return (filter, w, h, nil)
+
+        case .fullScreen, .region:
+            let content = try await SCShareableContent.excludingDesktopWindows(
+                false, onScreenWindowsOnly: false)
+            guard let display = content.displays.first else { throw EngineError.noDisplay }
+            let filter = SCContentFilter(display: display, excludingWindows: [])
+            let scale = NSScreen.main?.backingScaleFactor ?? 2.0
+
+            if case .region(let rect) = target {
+                // AppKit rect (bottom-left origin) -> display-point sourceRect (top-left origin).
+                let displayHeight = CGFloat(display.height)
+                let sourceRect = CGRect(x: rect.minX,
+                                        y: displayHeight - rect.maxY,
+                                        width: rect.width,
+                                        height: rect.height)
+                let w = evenDown(rect.width * scale)
+                let h = evenDown(rect.height * scale)
+                debugLog("resolve region: appkit=\(rect) sourceRect=\(sourceRect) -> \(w)x\(h)")
+                return (filter, w, h, sourceRect)
+            }
+
+            let w = evenDown(CGFloat(display.width) * scale)
+            let h = evenDown(CGFloat(display.height) * scale)
+            debugLog("resolve fullScreen: -> \(w)x\(h)")
+            return (filter, w, h, nil)
+        }
+    }
+
+    private func evenDown(_ value: CGFloat) -> Int {
+        let v = Int(value.rounded(.down))
+        return max(2, v - (v % 2))
+    }
+
+    func stop() async {
+        guard isRecording else { return }
+        isRecording = false
+        zoomHotKey = nil   // unregister the manual-zoom hotkey
+
+        try? await stream?.stopCapture()
+        stream = nil
+
+        // Drain the writer on the sample queue so no append races the finish.
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            sampleQueue.async {
+                self.videoInput?.markAsFinished()
+                self.systemAudioInput?.markAsFinished()
+                self.micInput?.markAsFinished()
+                cont.resume()
+            }
+        }
+        debugLog("stop: pre-finish status=\(writer?.status.rawValue ?? -1) err=\(String(describing: writer?.error))")
+        await writer?.finishWriting()
+        debugLog("stop: post-finish status=\(writer?.status.rawValue ?? -1) err=\(String(describing: writer?.error)) file=\(outputURL?.lastPathComponent ?? "nil")")
+
+        // Persist zoom keyframes next to the recording.
+        if let url = outputURL {
+            clickLogger.stop()
+            clickLogger.write(besideRecording: url, recordingStart: recordingStart)
+        }
+
+        await MainActor.run { self.onStateChange?(false) }
+    }
+
+    // MARK: - Writer setup
+
+    private func configureWriter(url: URL, width: Int, height: Int) throws {
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+
+        let videoSettings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.hevc,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height
+        ]
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
+        videoInput.expectsMediaDataInRealTime = true
+        guard writer.canAdd(videoInput) else { throw EngineError.writerInit }
+        writer.add(videoInput)
+
+        let audioSettings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: 48_000,
+            AVNumberOfChannelsKey: 2,
+            AVEncoderBitRateKey: 160_000
+        ]
+        let systemAudioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
+        systemAudioInput.expectsMediaDataInRealTime = true
+        writer.add(systemAudioInput)
+
+        let micInput = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
+        micInput.expectsMediaDataInRealTime = true
+        writer.add(micInput)
+
+        self.writer = writer
+        self.videoInput = videoInput
+        self.systemAudioInput = systemAudioInput
+        self.micInput = micInput
+        self.sessionStarted = false
+    }
+
+    // MARK: - SCStreamOutput
+
+    func stream(_ stream: SCStream,
+                didOutputSampleBuffer sampleBuffer: CMSampleBuffer,
+                of type: SCStreamOutputType) {
+        guard CMSampleBufferDataIsReady(sampleBuffer), let writer else { return }
+
+        switch type {
+        case .screen:
+            guard isFrameComplete(sampleBuffer) else { return }
+            let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+            if !sessionStarted {
+                guard writer.status == .unknown else { return }
+                writer.startWriting()
+                writer.startSession(atSourceTime: pts)
+                recordingStart = pts
+                clickLogger.markStart(pts)
+                sessionStarted = true
+            }
+            if videoInput?.isReadyForMoreMediaData == true {
+                appendChecked(videoInput, sampleBuffer, "video")
+            }
+
+        case .audio:
+            guard sessionStarted, systemAudioInput?.isReadyForMoreMediaData == true else { return }
+            appendChecked(systemAudioInput, sampleBuffer, "audio")
+
+        case .microphone:
+            guard sessionStarted, micInput?.isReadyForMoreMediaData == true else { return }
+            appendChecked(micInput, sampleBuffer, "mic")
+
+        @unknown default:
+            break
+        }
+    }
+
+    /// Append and surface the first failure — a failed append poisons the whole
+    /// writer (status → .failed) and finishWriting() then produces a moov-less,
+    /// unplayable file. We log it so we can see exactly which track/PTS broke.
+    private func appendChecked(_ input: AVAssetWriterInput?, _ sb: CMSampleBuffer, _ label: String) {
+        guard let input, writer?.status == .writing else {
+            if writer?.status == .failed, !loggedFailure {
+                loggedFailure = true
+                debugLog("writer FAILED before \(label) append: \(String(describing: writer?.error))")
+            }
+            return
+        }
+        if !input.append(sb), !loggedFailure {
+            loggedFailure = true
+            let pts = CMSampleBufferGetPresentationTimeStamp(sb).seconds
+            debugLog("\(label) append FAILED @\(pts)s status=\(writer?.status.rawValue ?? -1) err=\(String(describing: writer?.error))")
+        }
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: Error) {
+        debugLog("stream didStopWithError: \(error)")
+        // The stream ended on its own (display change, permission revoked, etc.).
+        // Finalize so we don't leave a corrupt file.
+        Task { await self.stop() }
+    }
+
+    // MARK: - Helpers
+
+    /// Append-only debug log next to the recordings (unified logging is unreliable
+    /// for this app on this machine).
+    private func debugLog(_ msg: String) {
+        let line = "\(Date()) \(msg)\n"
+        let dir = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let logURL = dir.appendingPathComponent("ScreenMac/screenmac-debug.log")
+        guard let data = line.data(using: .utf8) else { return }
+        if let fh = try? FileHandle(forWritingTo: logURL) {
+            fh.seekToEndOfFile(); fh.write(data); try? fh.close()
+        } else {
+            try? data.write(to: logURL)
+        }
+    }
+
+    private func isFrameComplete(_ sampleBuffer: CMSampleBuffer) -> Bool {
+        guard let attachmentsArray = CMSampleBufferGetSampleAttachmentsArray(
+            sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
+              let attachments = attachmentsArray.first,
+              let rawStatus = attachments[.status] as? Int,
+              let status = SCFrameStatus(rawValue: rawStatus) else {
+            return false
+        }
+        return status == .complete
+    }
+
+    static func makeOutputURL() -> URL {
+        let dir = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let folder = dir.appendingPathComponent("ScreenMac", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stamp = Self.timestamp()
+        return folder.appendingPathComponent("Recording-\(stamp).mov")
+    }
+
+    private static func timestamp() -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        return f.string(from: Date())
+    }
+}
