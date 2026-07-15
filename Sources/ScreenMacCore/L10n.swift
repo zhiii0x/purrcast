@@ -4,6 +4,7 @@ import Foundation
 enum ResolvedLanguage { case zh, en }
 
 extension Preferences {
+    /// All zh-* system variants intentionally collapse to Traditional Chinese (zh_TW) — Taiwan-focused app.
     var effectiveLanguage: ResolvedLanguage {
         switch language {
         case .zh: return .zh
@@ -35,12 +36,45 @@ enum L10n {
 
     /// Translate using the current preference (formats args if given).
     static func t(_ key: Key, _ args: CVarArg...) -> String {
-        let fmt = string(key, Preferences.shared.effectiveLanguage)
+        formatted(key, Preferences.shared.effectiveLanguage, args: args)
+    }
+
+    /// Translate `key` in `lang`, substituting format args.
+    static func formatted(_ key: Key, _ lang: ResolvedLanguage, _ args: CVarArg...) -> String {
+        formatted(key, lang, args: args)
+    }
+
+    static func formatted(_ key: Key, _ lang: ResolvedLanguage, args: [CVarArg]) -> String {
+        let fmt = string(key, lang)
+        #if DEBUG
+        assert(args.count == Self.specifierCount(fmt),
+               "L10n arg mismatch for \(key): template needs \(Self.specifierCount(fmt)) args, got \(args.count)")
+        #endif
         return args.isEmpty ? fmt : String(format: fmt, arguments: args)
     }
 
+    #if DEBUG
+    /// Number of format specifiers in `fmt` ("%" not part of an escaped "%%").
+    private static func specifierCount(_ fmt: String) -> Int {
+        var count = 0
+        var i = fmt.startIndex
+        while i < fmt.endIndex {
+            if fmt[i] == "%" {
+                let next = fmt.index(after: i)
+                if next < fmt.endIndex, fmt[next] == "%" {
+                    i = fmt.index(after: next) // skip escaped "%%"
+                    continue
+                }
+                count += 1
+            }
+            i = fmt.index(after: i)
+        }
+        return count
+    }
+    #endif
+
     static func string(_ key: Key, _ lang: ResolvedLanguage) -> String {
-        (lang == .zh ? zh[key] : en[key]) ?? ""
+        lang == .zh ? zh(key) : en(key)
     }
 
     /// Relative-time formatter matching the UI language ("2 分鐘前" / "2 minutes ago").
@@ -50,43 +84,89 @@ enum L10n {
         return f
     }
 
-    private static let zh: [Key: String] = [
-        .recordFullScreen: "全螢幕", .recordWindow: "視窗", .recordRegion: "區域",
-        .hotkeyHint: "%@ 隨時開錄 / 停止全螢幕錄影",
-        .recentRecording: "最近錄影", .applyZoom: "套用 Auto-Zoom", .revealInFinder: "在 Finder 顯示",
-        .zoomRendering: "Auto-Zoom 算圖中… %d%%", .zoomFailed: "算圖失敗", .retry: "重試",
-        .settings: "設定…", .quit: "結束 ScreenMac",
-        .statusTooltipIdle: "ScreenMac — 點一下開啟面板",
-        .statusTooltipRecording: "錄影中 — 點一下停止",
-        .tabGeneral: "一般", .tabRecording: "錄影", .tabZoom: "Zoom", .tabShortcuts: "快捷鍵",
-        .languageLabel: "語言", .langSystem: "跟隨系統", .langZh: "中文", .langEn: "English",
-        .saveLocation: "儲存位置", .choose: "選擇…",
-        .showPanelAfterStop: "停止錄影後顯示面板",
-        .frameRate: "影格率", .systemAudio: "系統音訊", .microphone: "麥克風",
-        .zoomScaleLabel: "放大倍率", .zoomHoldLabel: "停留時間",
-        .zoomSmoothingLabel: "緩動平滑", .resetDefaults: "還原預設值",
-        .shortcutRecord: "開始 / 停止錄影", .shortcutManualZoom: "手動縮放(錄影中)",
-        .shortcutFieldHint: "點擊欄位後按新組合鍵即可更換", .shortcutConflict: "已被占用",
-        .settingsTitle: "ScreenMac 設定"
-    ]
+    // Exhaustive switches (not dictionaries) so adding a Key case is a compile
+    // error until BOTH languages provide a translation.
+    private static func zh(_ key: Key) -> String {
+        switch key {
+        case .recordFullScreen: return "全螢幕"
+        case .recordWindow: return "視窗"
+        case .recordRegion: return "區域"
+        case .hotkeyHint: return "%@ 隨時開錄 / 停止全螢幕錄影"
+        case .recentRecording: return "最近錄影"
+        case .applyZoom: return "套用 Auto-Zoom"
+        case .revealInFinder: return "在 Finder 顯示"
+        case .zoomRendering: return "Auto-Zoom 算圖中… %ld%%"
+        case .zoomFailed: return "算圖失敗"
+        case .retry: return "重試"
+        case .settings: return "設定…"
+        case .quit: return "結束 ScreenMac"
+        case .statusTooltipIdle: return "ScreenMac — 點一下開啟面板"
+        case .statusTooltipRecording: return "錄影中 — 點一下停止"
+        case .tabGeneral: return "一般"
+        case .tabRecording: return "錄影"
+        case .tabZoom: return "Zoom"
+        case .tabShortcuts: return "快捷鍵"
+        case .languageLabel: return "語言"
+        case .langSystem: return "跟隨系統"
+        case .langZh: return "中文"
+        case .langEn: return "English"
+        case .saveLocation: return "儲存位置"
+        case .choose: return "選擇…"
+        case .showPanelAfterStop: return "停止錄影後顯示面板"
+        case .frameRate: return "影格率"
+        case .systemAudio: return "系統音訊"
+        case .microphone: return "麥克風"
+        case .zoomScaleLabel: return "放大倍率"
+        case .zoomHoldLabel: return "停留時間"
+        case .zoomSmoothingLabel: return "緩動平滑"
+        case .resetDefaults: return "還原預設值"
+        case .shortcutRecord: return "開始 / 停止錄影"
+        case .shortcutManualZoom: return "手動縮放(錄影中)"
+        case .shortcutFieldHint: return "點擊欄位後按新組合鍵即可更換"
+        case .shortcutConflict: return "已被占用"
+        case .settingsTitle: return "ScreenMac 設定"
+        }
+    }
 
-    private static let en: [Key: String] = [
-        .recordFullScreen: "Screen", .recordWindow: "Window", .recordRegion: "Region",
-        .hotkeyHint: "%@ to start / stop full-screen recording",
-        .recentRecording: "Recent Recording", .applyZoom: "Apply Auto-Zoom", .revealInFinder: "Reveal in Finder",
-        .zoomRendering: "Rendering Auto-Zoom… %d%%", .zoomFailed: "Render failed", .retry: "Retry",
-        .settings: "Settings…", .quit: "Quit ScreenMac",
-        .statusTooltipIdle: "ScreenMac — click to open the panel",
-        .statusTooltipRecording: "Recording — click to stop",
-        .tabGeneral: "General", .tabRecording: "Recording", .tabZoom: "Zoom", .tabShortcuts: "Shortcuts",
-        .languageLabel: "Language", .langSystem: "System", .langZh: "中文", .langEn: "English",
-        .saveLocation: "Save Location", .choose: "Choose…",
-        .showPanelAfterStop: "Show panel after stopping",
-        .frameRate: "Frame Rate", .systemAudio: "System Audio", .microphone: "Microphone",
-        .zoomScaleLabel: "Zoom scale", .zoomHoldLabel: "Hold duration",
-        .zoomSmoothingLabel: "Smoothing", .resetDefaults: "Reset Defaults",
-        .shortcutRecord: "Start / Stop Recording", .shortcutManualZoom: "Manual zoom (while recording)",
-        .shortcutFieldHint: "Click a field, then press the new key combo", .shortcutConflict: "In use",
-        .settingsTitle: "ScreenMac Settings"
-    ]
+    private static func en(_ key: Key) -> String {
+        switch key {
+        case .recordFullScreen: return "Screen"
+        case .recordWindow: return "Window"
+        case .recordRegion: return "Region"
+        case .hotkeyHint: return "%@ to start / stop full-screen recording"
+        case .recentRecording: return "Recent Recording"
+        case .applyZoom: return "Apply Auto-Zoom"
+        case .revealInFinder: return "Reveal in Finder"
+        case .zoomRendering: return "Rendering Auto-Zoom… %ld%%"
+        case .zoomFailed: return "Render failed"
+        case .retry: return "Retry"
+        case .settings: return "Settings…"
+        case .quit: return "Quit ScreenMac"
+        case .statusTooltipIdle: return "ScreenMac — click to open the panel"
+        case .statusTooltipRecording: return "Recording — click to stop"
+        case .tabGeneral: return "General"
+        case .tabRecording: return "Recording"
+        case .tabZoom: return "Zoom"
+        case .tabShortcuts: return "Shortcuts"
+        case .languageLabel: return "Language"
+        case .langSystem: return "System"
+        case .langZh: return "中文"
+        case .langEn: return "English"
+        case .saveLocation: return "Save Location"
+        case .choose: return "Choose…"
+        case .showPanelAfterStop: return "Show panel after stopping"
+        case .frameRate: return "Frame Rate"
+        case .systemAudio: return "System Audio"
+        case .microphone: return "Microphone"
+        case .zoomScaleLabel: return "Zoom scale"
+        case .zoomHoldLabel: return "Hold duration"
+        case .zoomSmoothingLabel: return "Smoothing"
+        case .resetDefaults: return "Reset Defaults"
+        case .shortcutRecord: return "Start / Stop Recording"
+        case .shortcutManualZoom: return "Manual zoom (while recording)"
+        case .shortcutFieldHint: return "Click a field, then press the new key combo"
+        case .shortcutConflict: return "In use"
+        case .settingsTitle: return "ScreenMac Settings"
+        }
+    }
 }
