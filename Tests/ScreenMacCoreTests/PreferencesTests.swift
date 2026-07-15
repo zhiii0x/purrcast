@@ -1,0 +1,67 @@
+import Testing
+import Foundation
+import Carbon.HIToolbox
+@testable import ScreenMacCore
+
+@Test func preferencesDefaults() {
+    let name = "test-\(UUID().uuidString)"
+    defer { UserDefaults().removePersistentDomain(forName: name) }
+    let p = Preferences(defaults: UserDefaults(suiteName: name)!)
+    #expect(p.fps == 60)
+    #expect(p.captureSystemAudio)
+    #expect(p.captureMicrophone)
+    #expect(p.zoomScale == 1.6)
+    #expect(p.zoomHold == 1.8)
+    #expect(p.zoomSmoothing == 0.16)
+    #expect(p.recordHotKey == .defaultRecord)
+    #expect(p.manualZoomHotKey == .defaultManualZoom)
+    #expect(p.language == .system)
+    #expect(p.showPanelAfterStop)
+    #expect(p.resolvedSaveDirectory.path.hasSuffix("Movies/ScreenMac"))
+}
+
+@Test func preferencesRoundTrip() {
+    let name = "test-\(UUID().uuidString)"
+    defer { UserDefaults().removePersistentDomain(forName: name) }
+    let p1 = Preferences(defaults: UserDefaults(suiteName: name)!)
+    p1.fps = 30
+    p1.captureMicrophone = false
+    p1.zoomScale = 2.0
+    p1.language = .zh
+    p1.saveDirectoryPath = "/tmp/caps"
+    p1.showPanelAfterStop = false
+    p1.recordHotKey = HotKeyCombo(keyCode: UInt32(kVK_ANSI_S),
+                                  carbonModifiers: UInt32(cmdKey | shiftKey))
+    let p2 = Preferences(defaults: UserDefaults(suiteName: name)!)
+    #expect(p2.fps == 30)
+    #expect(!p2.captureMicrophone)
+    #expect(p2.zoomScale == 2.0)
+    #expect(p2.language == .zh)
+    #expect(p2.saveDirectoryPath == "/tmp/caps")
+    #expect(p2.resolvedSaveDirectory.path == "/tmp/caps")
+    #expect(!p2.showPanelAfterStop)
+    #expect(p2.recordHotKey.keyCode == UInt32(kVK_ANSI_S))
+}
+
+@Test func resetZoomDefaults() {
+    let name = "test-\(UUID().uuidString)"
+    defer { UserDefaults().removePersistentDomain(forName: name) }
+    let p = Preferences(defaults: UserDefaults(suiteName: name)!)
+    p.zoomScale = 2.5; p.zoomHold = 3.0; p.zoomSmoothing = 0.3
+    p.resetZoomDefaults()
+    #expect(p.zoomScale == 1.6 && p.zoomHold == 1.8 && p.zoomSmoothing == 0.16)
+}
+
+@Test func hotKeyComboDisplay() {
+    #expect(HotKeyCombo.defaultRecord.display == "⌥⌘R")
+    #expect(HotKeyCombo.defaultManualZoom.display == "⌃⌥Z")
+    let all = HotKeyCombo(keyCode: UInt32(kVK_ANSI_A),
+                          carbonModifiers: UInt32(controlKey | optionKey | shiftKey | cmdKey))
+    #expect(all.display == "⌃⌥⇧⌘A")
+}
+
+@Test func hotKeyComboCodable() throws {
+    let c = HotKeyCombo(keyCode: 42, carbonModifiers: UInt32(cmdKey))
+    let back = try JSONDecoder().decode(HotKeyCombo.self, from: JSONEncoder().encode(c))
+    #expect(back == c)
+}
