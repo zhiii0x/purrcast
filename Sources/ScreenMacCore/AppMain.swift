@@ -1,0 +1,96 @@
+import AppKit
+import CoreGraphics
+
+// Menu-bar-only app: no Dock icon, no main window.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var menuBar: MenuBarController?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let menuBar = MenuBarController()
+        self.menuBar = menuBar
+
+        if ProcessInfo.processInfo.environment["SCREENMAC_AUTOSTART"] != nil {
+            NSLog("[ScreenMac] AUTOSTART — record for 8s then finalize and quit")
+            let region = ProcessInfo.processInfo.environment["SCREENMAC_REGION"]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                if let region, let rect = Self.parseRect(region) {
+                    menuBar.debugStartRegion(rect)
+                } else {
+                    menuBar.triggerStartForDebug()
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 9.0) {
+                menuBar.stopIfRecording {
+                    NSApp.terminate(nil)
+                }
+            }
+        }
+    }
+
+    /// Parse "x,y,w,h" into a CGRect (AppKit points).
+    static func parseRect(_ s: String) -> CGRect? {
+        let p = s.split(separator: ",").compactMap { Double($0) }
+        guard p.count == 4 else { return nil }
+        return CGRect(x: p[0], y: p[1], width: p[2], height: p[3])
+    }
+
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+
+    // Finalize any in-progress recording before quitting so we never leave a
+    // moov-less (unplayable) .mov behind.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let menuBar, menuBar.isRecording else { return .terminateNow }
+        NSLog("[ScreenMac] terminating while recording — finalizing file first")
+        menuBar.stopIfRecording {
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+}
+
+public enum AppMain {
+    private static var delegate: AppDelegate?
+
+    public static func run() {
+        // CLI mode: `ScreenMac --check-permission` prints the current Screen Recording
+        // grant state and exits — used to confirm the grant survives rebuilds.
+        if CommandLine.arguments.contains("--check-permission") {
+            let ok = CGPreflightScreenCaptureAccess()
+            let line = "ScreenRecordingGranted=\(ok)\n"
+            if let oidx = CommandLine.arguments.firstIndex(of: "--out"),
+               oidx + 1 < CommandLine.arguments.count {
+                try? line.write(toFile: CommandLine.arguments[oidx + 1], atomically: true, encoding: .utf8)
+            }
+            FileHandle.standardOutput.write(Data(line.utf8))
+            exit(ok ? 0 : 1)
+        }
+
+        // CLI mode: `ScreenMac --zoom <path.mov>` renders the auto-zoom version and
+        // exits without launching the menu-bar UI. Handy for scripting / verification.
+        if let idx = CommandLine.arguments.firstIndex(of: "--zoom"),
+           idx + 1 < CommandLine.arguments.count {
+            let url = URL(fileURLWithPath: CommandLine.arguments[idx + 1])
+            let sema = DispatchSemaphore(value: 0)
+            var exitCode: Int32 = 0
+            Task {
+                do {
+                    let out = try await ZoomRenderer.render(recording: url)
+                    FileHandle.standardOutput.write(Data("OK \(out.path)\n".utf8))
+                } catch {
+                    FileHandle.standardError.write(Data("ERROR \(error.localizedDescription)\n".utf8))
+                    exitCode = 1
+                }
+                sema.signal()
+            }
+            sema.wait()
+            exit(exitCode)
+        }
+
+        let app = NSApplication.shared
+        let d = AppDelegate()
+        delegate = d
+        app.delegate = d
+        app.setActivationPolicy(.accessory)   // status-bar accessory, no Dock presence
+        app.run()
+    }
+}
