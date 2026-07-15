@@ -1,0 +1,14 @@
+import Testing
+@testable import ScreenMacCore
+
+@Test func allKeysHaveBothLanguages() {
+    for key in L10n.Key.allCases {
+        #expect(!L10n.string(key, .zh).isEmpty, "missing zh for \(key)")
+        #expect(!L10n.string(key, .en).isEmpty, "missing en for \(key)")
+    }
+}
+
+@Test func formattedKey() {
+    #expect(L10n.string(.hotkeyHint, .zh).contains("%@"))
+    #expect(L10n.string(.zoomRendering, .en).contains("%d"))
+}
