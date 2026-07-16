@@ -144,3 +144,24 @@ private func click(_ t: Double, enabled: Bool? = nil, scale: Double? = nil,
                                          from: Data(contentsOf: sidecar))
     #expect(saved[0].enabled == false)
 }
+
+@Test @MainActor func flushWithoutEditsDoesNotTouchSidecar() throws {
+    // Opening the editor and closing it without editing must not rewrite the
+    // sidecar — a rewrite would pin the current Preferences defaults into
+    // every keyframe, freezing a recording that should follow global prefs.
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ze-noedit-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let mov = dir.appendingPathComponent("r.mov")
+    let sidecar = dir.appendingPathComponent("r.zoom.json")
+    let original = #"[{"time":1.0,"x":0.5,"y":0.5,"kind":"click"}]"#
+    try Data(original.utf8).write(to: sidecar)
+
+    let model = ZoomEditorModel(recording: mov)
+    model.load()
+    model.flushPendingSave()   // no edits — must not rewrite/pin defaults
+    let after = try String(contentsOf: sidecar, encoding: .utf8)
+    #expect(after == original)
+}

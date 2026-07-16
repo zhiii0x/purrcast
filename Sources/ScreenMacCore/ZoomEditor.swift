@@ -34,7 +34,12 @@ final class ZoomEditorModel: ObservableObject {
     @Published var renderState: RenderState = .idle
 
     private var keyframes: [ClickLogger.Keyframe] = []
-    private var saveCancellable: AnyCancellable?
+    private var cancellables: Set<AnyCancellable> = []
+    /// True while an edit hasn't reached disk yet — set on any segment change,
+    /// cleared by a successful save. Lets flushPendingSave() be a no-op when
+    /// nothing changed, so open-then-close doesn't pin current Preferences
+    /// defaults into a sidecar that should keep following global prefs.
+    private var pendingEdit = false
 
     init(recording: URL) {
         self.recording = recording
@@ -51,12 +56,23 @@ final class ZoomEditorModel: ObservableObject {
         segments = Self.pair(keyframes, defaultScale: prefs.zoomScale,
                              defaultHold: prefs.zoomHold)
 
+        cancellables.removeAll()
+        pendingEdit = false
+
+        // Flag edits immediately (undebounced) so a flush can tell a real
+        // pending edit from an untouched model.
+        $segments
+            .dropFirst()
+            .sink { [weak self] _ in self?.pendingEdit = true }
+            .store(in: &cancellables)
+
         // Persist edits as they happen; debounce so slider drags don't write
         // the file on every tick.
-        saveCancellable = $segments
+        $segments
             .dropFirst()
             .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
             .sink { [weak self] segs in self?.save(segs) }
+            .store(in: &cancellables)
 
         loadThumbnails()
     }
@@ -119,11 +135,14 @@ final class ZoomEditorModel: ObservableObject {
         return out
     }
 
-    /// Synchronously write the current segment edits to disk, bypassing the
+    /// Synchronously write any pending segment edits to disk, bypassing the
     /// debounce — render() calls this so the renderer (which re-reads the
-    /// sidecar file) never sees a stale, pre-edit state. The debounced sink
-    /// firing later with identical data is a harmless idempotent rewrite.
+    /// sidecar file) never sees a stale, pre-edit state. No-op when nothing
+    /// changed (an unconditional write would pin defaults; see pendingEdit).
+    /// The debounced sink firing later with identical data is a harmless
+    /// idempotent rewrite.
     func flushPendingSave() {
+        guard pendingEdit else { return }
         save(segments)
     }
 
@@ -132,6 +151,7 @@ final class ZoomEditorModel: ObservableObject {
         do {
             let data = try JSONEncoder().encode(keyframes)
             try data.write(to: sidecarURL)
+            pendingEdit = false
         } catch {
             NSLog("[ScreenMac] failed to save zoom sidecar: \(error)")
         }
@@ -333,8 +353,9 @@ private struct SegmentRow: View {
             } else {
                 Rectangle().fill(.quaternary)
             }
-            // Zoom-region box: the visible area after punching in — centred on
-            // the focus point, 1/scale of the frame, clamped inside bounds.
+            // Zoom-region box: the visible area after punching in — 1/scale of
+            // the frame, placed by the renderer's fixed-point geometry (always
+            // in-bounds for focus ∈ [0,1], scale ≥ 1 — no clamping needed).
             GeometryReader { geo in
                 let w = geo.size.width / segment.scale
                 let h = geo.size.height / segment.scale
