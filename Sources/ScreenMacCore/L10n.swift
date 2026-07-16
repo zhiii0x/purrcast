@@ -33,6 +33,8 @@ enum L10n {
         case shortcutRecord, shortcutManualZoom, shortcutFieldHint, shortcutConflict
         case settingsTitle
         case aboutApp
+        case editZoom, zoomEditorTitle, segmentClick, segmentManual
+        case renderButton, noKeyframes, segmentToEnd
     }
 
     /// Translate using the current preference (formats args if given).
@@ -127,6 +129,13 @@ enum L10n {
         case .shortcutConflict: return "已被占用"
         case .settingsTitle: return "ScreenMac 設定"
         case .aboutApp: return "關於 ScreenMac"
+        case .editZoom: return "編輯 Zoom…"
+        case .zoomEditorTitle: return "Zoom 編輯"
+        case .segmentClick: return "點擊"
+        case .segmentManual: return "手動"
+        case .renderButton: return "Render"
+        case .noKeyframes: return "這支錄影沒有 zoom 標記"
+        case .segmentToEnd: return "結尾"
         }
     }
 
@@ -170,6 +179,13 @@ enum L10n {
         case .shortcutConflict: return "In use"
         case .settingsTitle: return "ScreenMac Settings"
         case .aboutApp: return "About ScreenMac"
+        case .editZoom: return "Edit Zoom…"
+        case .zoomEditorTitle: return "Zoom Editor"
+        case .segmentClick: return "Click"
+        case .segmentManual: return "Manual"
+        case .renderButton: return "Render"
+        case .noKeyframes: return "No zoom keyframes in this recording"
+        case .segmentToEnd: return "end"
         }
     }
 }
