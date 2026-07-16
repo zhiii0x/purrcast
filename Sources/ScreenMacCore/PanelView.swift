@@ -30,15 +30,25 @@ final class PanelModel: ObservableObject {
     @Published var recent: Recent?
     @Published var zoomState: ZoomState = .idle
 
+    /// Invalidates in-flight refresh loads so an older slow load can't clobber a newer one.
+    private var refreshGeneration = 0
+
     /// Reload metadata + thumbnail for the given recording (nil hides the section).
     func refresh(url: URL?) {
+        refreshGeneration += 1
+        let generation = refreshGeneration
         guard let url, FileManager.default.fileExists(atPath: url.path) else {
             recent = nil
             return
         }
+        // A new recording never had a zoom attempt; same-url refresh keeps
+        // in-flight progress visible.
+        if url != recent?.url { zoomState = .idle }
         Task {
             let asset = AVURLAsset(url: url)
-            let duration = (try? await asset.load(.duration).seconds) ?? 0
+            let rawDuration = (try? await asset.load(.duration).seconds) ?? 0
+            // .indefinite durations come back as NaN — never let that reach the UI.
+            let duration = rawDuration.isFinite ? rawDuration : 0
             let gen = AVAssetImageGenerator(asset: asset)
             gen.appliesPreferredTrackTransform = true
             gen.maximumSize = CGSize(width: 240, height: 135)
@@ -46,6 +56,7 @@ final class PanelModel: ObservableObject {
             let cg = try? await gen.image(at: time).image
             let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
             let modified = attrs?[.modificationDate] as? Date ?? Date()
+            guard generation == self.refreshGeneration else { return }
             self.recent = Recent(url: url, modified: modified, duration: duration,
                                  thumbnail: cg.map { NSImage(cgImage: $0, size: .zero) })
         }
@@ -54,16 +65,23 @@ final class PanelModel: ObservableObject {
     func applyZoom() {
         guard let recent else { return }
         if case .rendering = zoomState { return }   // already rendering
+        // An in-flight render for an old recording must not overwrite the new
+        // recording's row — every zoomState write checks the row still shows renderURL.
+        let renderURL = recent.url
         zoomState = .rendering(0)
         Task {
             do {
-                let out = try await ZoomRenderer.render(recording: recent.url) { fraction in
-                    Task { @MainActor in self.zoomState = .rendering(fraction) }
+                let out = try await ZoomRenderer.render(recording: renderURL) { fraction in
+                    Task { @MainActor in
+                        if self.recent?.url == renderURL { self.zoomState = .rendering(fraction) }
+                    }
                 }
-                self.zoomState = .idle
+                if self.recent?.url == renderURL { self.zoomState = .idle }
                 NSWorkspace.shared.activateFileViewerSelecting([out])
             } catch {
-                self.zoomState = .failed(error.localizedDescription)
+                if self.recent?.url == renderURL {
+                    self.zoomState = .failed(error.localizedDescription)
+                }
             }
         }
     }
@@ -213,6 +231,7 @@ struct PanelView: View {
     }
 
     static func mmss(_ seconds: Double) -> String {
+        guard seconds.isFinite else { return "0:00" }   // Int(NaN/inf) traps
         let s = Int(seconds.rounded())
         return String(format: "%d:%02d", s / 60, s % 60)
     }

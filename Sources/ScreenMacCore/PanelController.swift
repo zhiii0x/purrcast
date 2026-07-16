@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// Borderless floating card anchored under the status item — the CleanShot-style
@@ -7,8 +8,12 @@ import SwiftUI
 @MainActor
 final class PanelController {
     private var panel: NSPanel?
+    private var host: NSHostingView<PanelView>?
+    private weak var anchorButton: NSStatusBarButton?
     private var clickMonitor: Any?
+    private var localClickMonitor: Any?
     private var keyMonitor: Any?
+    private var resizeCancellable: AnyCancellable?
     let model = PanelModel()
     private let actions: PanelActions
 
@@ -55,33 +60,72 @@ final class PanelController {
         panel.setFrameOrigin(origin(for: host.frame.size, under: button))
         panel.makeKeyAndOrderFront(nil)
         self.panel = panel
+        self.host = host
+        self.anchorButton = button
 
-        // Any click outside the panel closes it.
+        // Content changes size async (recent section appears after refresh) —
+        // re-measure after SwiftUI applies the update (hence the main-queue hop).
+        resizeCancellable = model.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async { self?.resizeToFit() }
+        }
+
+        // Any click in another app closes the panel.
         clickMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             Task { @MainActor in self?.close() }
         }
-        // Esc closes it.
+        // Clicks elsewhere in OUR app close it too — but not clicks in the panel
+        // itself, and not in the status-item window (toggle would close-then-reopen).
+        localClickMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            if let self, event.window !== self.panel, event.window !== self.anchorButton?.window {
+                self.close()
+            }
+            return event
+        }
+        // Esc closes it — only when the event targets our panel, so overlays like
+        // RegionSelector keep their own Esc handling.
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.keyCode == 53 {
-                self?.close()
+            if event.keyCode == 53, let self, event.window === self.panel {
+                self.close()
                 return nil
             }
             return event
         }
     }
 
+    /// Re-fit the panel to the SwiftUI content, keeping it anchored under the
+    /// status item as the height changes.
+    private func resizeToFit() {
+        guard let panel, let host else { return }
+        let newSize = host.fittingSize
+        if newSize != panel.frame.size {
+            panel.setFrame(NSRect(origin: origin(for: newSize, under: anchorButton),
+                                  size: newSize), display: true)
+        }
+    }
+
     func close() {
+        resizeCancellable?.cancel()
+        resizeCancellable = nil
         if let m = clickMonitor { NSEvent.removeMonitor(m); clickMonitor = nil }
+        if let m = localClickMonitor { NSEvent.removeMonitor(m); localClickMonitor = nil }
         if let m = keyMonitor { NSEvent.removeMonitor(m); keyMonitor = nil }
         panel?.orderOut(nil)
         panel = nil
+        host = nil
+        anchorButton = nil
     }
 
     /// Centred under the status-item button, clamped to the screen edge.
     private func origin(for size: NSSize, under button: NSStatusBarButton?) -> NSPoint {
         guard let button, let btnWindow = button.window,
               let screen = btnWindow.screen ?? NSScreen.main else {
+            // No anchor available — centre horizontally near the top of the main screen.
+            if let visible = NSScreen.main?.visibleFrame {
+                return NSPoint(x: visible.midX - size.width / 2,
+                               y: visible.maxY - size.height - 6)
+            }
             return .zero
         }
         let btnFrame = btnWindow.convertToScreen(button.convert(button.bounds, to: nil))
