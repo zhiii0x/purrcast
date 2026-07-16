@@ -14,6 +14,7 @@ final class PreviewEngine: ObservableObject {
 
     private weak var model: ZoomEditorModel?
     private var timeObserver: Any?
+    private var endObserver: NSObjectProtocol?
     private var curScale: CGFloat = 1
     private var curFocus = CGPoint(x: 0.5, y: 0.5)
     /// Set by the hosting view; called with each transform to apply.
@@ -30,12 +31,25 @@ final class PreviewEngine: ObservableObject {
             forInterval: interval, queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.tick(time.seconds) }
         }
+        // actionAtItemEnd = .pause stops the player without touching our flag;
+        // sync isPlaying (and re-enable refreshPaused) at natural end-of-clip.
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: player.currentItem, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.isPlaying = false
+                self.snap(at: self.currentTime)
+            }
+        }
     }
 
     func shutdown() {
         player.pause()
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = nil
         isPlaying = false
     }
 
@@ -114,7 +128,11 @@ struct PlayerPreviewView: NSViewRepresentable {
 
     final class PreviewContainerView: NSView {
         private let playerLayer: AVPlayerLayer
+        /// Clips the zoomed video to the aspect-fit rect so it can't bleed
+        /// into the letterbox bars (the container clips only at its own edge).
+        private let clipLayer = CALayer()
         private let engine: PreviewEngine
+        private var readyObservation: NSKeyValueObservation?
 
         init(engine: PreviewEngine) {
             self.engine = engine
@@ -125,13 +143,22 @@ struct PlayerPreviewView: NSViewRepresentable {
             layer?.masksToBounds = true
             playerLayer.videoGravity = .resize   // our frame IS the aspect-fit rect
             playerLayer.anchorPoint = .zero
-            layer?.addSublayer(playerLayer)
+            clipLayer.masksToBounds = true
+            clipLayer.anchorPoint = .zero
+            clipLayer.addSublayer(playerLayer)
+            layer?.addSublayer(clipLayer)
             engine.applyTransform = { [weak self] transform in
                 guard let self else { return }
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
                 self.playerLayer.setAffineTransform(transform)
                 CATransaction.commit()
+            }
+            // presentationSize is .zero until the item is ready, so layout()
+            // falls back to 16:9 — relayout once real dimensions arrive.
+            readyObservation = playerLayer.observe(\.isReadyForDisplay,
+                                                   options: [.new]) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.needsLayout = true }
             }
         }
         required init?(coder: NSCoder) { nil }
@@ -143,8 +170,9 @@ struct PlayerPreviewView: NSViewRepresentable {
             let fit = StudioPreviewMath.aspectFitRect(video: fallback, in: bounds.size)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+            clipLayer.frame = fit
             playerLayer.setAffineTransform(.identity)
-            playerLayer.frame = fit
+            playerLayer.frame = CGRect(origin: .zero, size: fit.size)
             CATransaction.commit()
             engine.layerSize = fit.size
             engine.refreshPaused()
