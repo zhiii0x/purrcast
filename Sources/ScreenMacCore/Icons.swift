@@ -51,6 +51,7 @@ enum Icons {
 
         case .record:
             // Donut ring + solid centre dot.
+            // Bullseye: hole r=4.6 vs dot r=3.4 leaves the 1.2-unit gap ring — keep the two radii in sync if tweaked.
             oval(4, 4, 16, 16)
             punch(NSBezierPath(ovalIn: NSRect(x: 7.4, y: 7.4, width: 9.2, height: 9.2)))
             oval(8.6, 8.6, 6.8, 6.8)

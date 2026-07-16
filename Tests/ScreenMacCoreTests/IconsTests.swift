@@ -21,6 +21,33 @@ private func hasVisiblePixels(_ image: NSImage) -> Bool {
     }
 }
 
+/// Guards the .destinationOut punch mechanism: the record glyph is a bullseye
+/// whose gap ring (annulus between dot r=3.4 and hole r=4.6, centred at 12,12)
+/// must be transparent. If punching broke (e.g. .sourceOver), the glyph would
+/// render as a solid blob and the gap sample would turn opaque.
+/// Rendered at 96pt: tiffRepresentation rasterises at 1x, and at 24pt the
+/// 1.2-unit gap band is thinner than the anti-aliased edges around it — no
+/// pixel reads fully transparent, so a strict alpha < 0.1 needs the finer grid.
+@Test func recordGlyphHasPunchedRing() {
+    let img = Icons.image(.record, pointSize: 96, color: .black)
+    guard let tiff = img.tiffRepresentation,
+          let rep = NSBitmapImageRep(data: tiff) else {
+        Issue.record("could not rasterise record glyph")
+        return
+    }
+
+    /// Alpha at a 24-grid coordinate (grid and bitmap are both top-left origin).
+    func alpha(atGrid gx: Double, _ gy: Double) -> CGFloat {
+        let x = Int(gx / 24 * Double(rep.pixelsWide))
+        let y = Int(gy / 24 * Double(rep.pixelsHigh))
+        return rep.colorAt(x: x, y: y)?.alphaComponent ?? 0
+    }
+
+    #expect(alpha(atGrid: 12, 8) < 0.1, "gap ring (r=4 from centre) must be punched out")
+    #expect(alpha(atGrid: 12, 12) > 0.5, "centre dot must be solid")
+    #expect(alpha(atGrid: 12, 6) > 0.5, "outer ring (r=6) must be solid")
+}
+
 @Test func statusIconStates() {
     let idle = Icons.statusIcon(recording: false)
     let rec = Icons.statusIcon(recording: true)
