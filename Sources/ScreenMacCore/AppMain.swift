@@ -1,13 +1,40 @@
 import AppKit
 import CoreGraphics
+import Combine
 
 // Menu-bar-only app: no Dock icon, no main window.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBar: MenuBarController?
+    private var recordHotKey: HotKey?
+    private var cancellables: Set<AnyCancellable> = []
+    private var captureObservers: [NSObjectProtocol] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menuBar = MenuBarController()
         self.menuBar = menuBar
+
+        registerRecordHotKey()
+        // Re-register whenever the user changes the combo in Settings.
+        // @Published emits on willSet, so defer one hop to read the stored value.
+        Preferences.shared.$recordHotKey
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                DispatchQueue.main.async { self?.registerRecordHotKey() }
+            }
+            .store(in: &cancellables)
+
+        // While a ShortcutRecorderField is capturing, our Carbon registration
+        // would swallow the very keypress the field is trying to record —
+        // suspend for the duration of the capture.
+        captureObservers.append(NotificationCenter.default.addObserver(
+            forName: .shortcutCaptureDidBegin, object: nil, queue: .main) { [weak self] _ in
+            self?.recordHotKey = nil
+        })
+        captureObservers.append(NotificationCenter.default.addObserver(
+            forName: .shortcutCaptureDidEnd, object: nil, queue: .main) { [weak self] _ in
+            self?.registerRecordHotKey()
+        })
 
         if ProcessInfo.processInfo.environment["SCREENMAC_AUTOSTART"] != nil {
             NSLog("[ScreenMac] AUTOSTART — record for 8s then finalize and quit")
@@ -25,6 +52,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+    }
+
+    /// (Re)register the global start/stop hotkey from Preferences.
+    private func registerRecordHotKey() {
+        recordHotKey = nil   // release (and unregister) any previous registration first
+        let combo = Preferences.shared.recordHotKey
+        recordHotKey = HotKey(keyCode: combo.keyCode,
+                              modifiers: combo.carbonModifiers) { [weak self] in
+            Task { @MainActor in self?.menuBar?.toggleRecording() }
+        }
+        NSLog("[ScreenMac] record hotkey (\(combo.display)) registered: \(recordHotKey != nil)")
     }
 
     /// Parse "x,y,w,h" into a CGRect (AppKit points).

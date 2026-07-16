@@ -128,6 +128,8 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         clickLogger.start()
 
         // Manual-zoom hotkey during recording (default ⌃⌥Z, user-configurable).
+        // Note: stays registered while recording — capturing a new shortcut in
+        // Settings mid-recording will trigger it instead of recording the key.
         let zoomCombo = prefs.manualZoomHotKey
         zoomHotKey = HotKey(keyCode: zoomCombo.keyCode,
                             modifiers: zoomCombo.carbonModifiers) { [weak self] in

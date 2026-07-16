@@ -1,6 +1,14 @@
 import SwiftUI
 import AppKit
 
+extension Notification.Name {
+    /// Posted while a ShortcutRecorderField is capturing so global hotkey
+    /// registrations can be suspended — a registered Carbon hotkey would
+    /// consume the keypress before the field's keyDown ever sees it.
+    static let shortcutCaptureDidBegin = Notification.Name("ScreenMac.shortcutCaptureDidBegin")
+    static let shortcutCaptureDidEnd = Notification.Name("ScreenMac.shortcutCaptureDidEnd")
+}
+
 /// Singleton window host for the settings UI.
 @MainActor
 final class SettingsWindowController {
@@ -176,6 +184,9 @@ struct ShortcutRecorderField: NSViewRepresentable {
         override var intrinsicContentSize: NSSize { NSSize(width: 130, height: 24) }
 
         override func mouseDown(with event: NSEvent) {
+            if !recording {
+                NotificationCenter.default.post(name: .shortcutCaptureDidBegin, object: self)
+            }
             recording = true
             conflict = false
             window?.makeFirstResponder(self)
@@ -184,7 +195,7 @@ struct ShortcutRecorderField: NSViewRepresentable {
         }
 
         override func resignFirstResponder() -> Bool {
-            recording = false
+            endCapture()
             conflict = false
             refresh(binding.wrappedValue)
             return super.resignFirstResponder()
@@ -193,7 +204,7 @@ struct ShortcutRecorderField: NSViewRepresentable {
         override func keyDown(with event: NSEvent) {
             guard recording else { super.keyDown(with: event); return }
             if event.keyCode == 53 {   // Esc cancels
-                recording = false
+                endCapture()
                 conflict = false
                 refresh(binding.wrappedValue)
                 return
@@ -204,7 +215,7 @@ struct ShortcutRecorderField: NSViewRepresentable {
 
             // Re-picking the current combo is always fine (it's "taken" by us).
             if candidate == binding.wrappedValue {
-                recording = false
+                endCapture()
                 refresh(candidate)
                 return
             }
@@ -216,12 +227,13 @@ struct ShortcutRecorderField: NSViewRepresentable {
                 restyle()
                 return
             }
-            // Validate: can the system actually register it? (probe unregisters
-            // on deinit immediately)
+            // Probe-register as a sanity check. Note RegisterEventHotKey returns
+            // noErr even for combos owned by other apps — real conflicts surface
+            // at use time, not here. In-app duplicates are caught by isTaken above.
             if HotKey(keyCode: candidate.keyCode, modifiers: candidate.carbonModifiers,
                       action: {}) != nil {
                 conflict = false
-                recording = false
+                endCapture()
                 binding.wrappedValue = candidate
                 refresh(candidate)
             } else {
@@ -229,6 +241,12 @@ struct ShortcutRecorderField: NSViewRepresentable {
                 label.stringValue = L10n.t(.shortcutConflict)
                 restyle()
             }
+        }
+
+        private func endCapture() {
+            guard recording else { return }
+            recording = false
+            NotificationCenter.default.post(name: .shortcutCaptureDidEnd, object: self)
         }
 
         func refresh(_ combo: HotKeyCombo) {
