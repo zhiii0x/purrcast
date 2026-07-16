@@ -91,32 +91,34 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         config.showsCursor = true
         config.pixelFormat = kCVPixelFormatType_32BGRA
         let prefs = Preferences.shared
+        let wantsSystemAudio = prefs.captureSystemAudio
+        let wantsMicrophone = prefs.captureMicrophone
         config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(prefs.fps))
         config.queueDepth = 6
 
         // System audio (macOS 13+)
-        config.capturesAudio = prefs.captureSystemAudio
+        config.capturesAudio = wantsSystemAudio
         config.sampleRate = 48_000
         config.channelCount = 2
 
         // Microphone (macOS 15+) — no BlackHole needed.
-        config.captureMicrophone = prefs.captureMicrophone
+        config.captureMicrophone = wantsMicrophone
         // config.microphoneCaptureDeviceID = nil  // default input device
 
         let url = Self.makeOutputURL()
         try configureWriter(url: url, width: pixelWidth, height: pixelHeight,
-                            includeSystemAudio: prefs.captureSystemAudio,
-                            includeMicrophone: prefs.captureMicrophone)
+                            includeSystemAudio: wantsSystemAudio,
+                            includeMicrophone: wantsMicrophone)
         outputURL = url
         loggedFailure = false
         debugLog("start: \(pixelWidth)x\(pixelHeight) -> \(url.lastPathComponent)")
 
         let stream = SCStream(filter: filter, configuration: config, delegate: self)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: sampleQueue)
-        if prefs.captureSystemAudio {
+        if wantsSystemAudio {
             try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: sampleQueue)
         }
-        if prefs.captureMicrophone {
+        if wantsMicrophone {
             try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: sampleQueue)
         }
         self.stream = stream
