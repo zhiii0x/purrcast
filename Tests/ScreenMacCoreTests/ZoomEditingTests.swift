@@ -69,3 +69,42 @@ private func click(_ t: Double, enabled: Bool? = nil, scale: Double? = nil,
     let (s, _) = ZoomRenderer.target(at: 30.0, clicks: kfs, tuning: tuning)
     #expect(s == CGFloat(tuning.scale))
 }
+
+@Test func pairingBuildsSegments() {
+    let kfs = [
+        click(2.0),
+        ClickLogger.Keyframe(time: 5.0, x: 0.5, y: 0.5, kind: "zin"),
+        click(6.0),   // click during manual — still listed as its own segment
+        ClickLogger.Keyframe(time: 9.0, x: 0.5, y: 0.5, kind: "zout"),
+        click(12.0),
+    ]
+    let segs = ZoomEditorModel.pair(kfs, defaultScale: 1.6, defaultHold: 1.8)
+    #expect(segs.count == 4)
+    #expect(segs[0].kind == .click && segs[0].start == 2.0)
+    #expect(segs[1].kind == .manual && segs[1].start == 5.0 && segs[1].end == 9.0
+            && segs[1].zoutIndex == 3)
+    #expect(segs[2].kind == .click && segs[2].start == 6.0)
+    #expect(segs[3].start == 12.0)
+}
+
+@Test func pairingHandlesUnclosedZin() {
+    let kfs = [ClickLogger.Keyframe(time: 3.0, x: 0.5, y: 0.5, kind: "zin")]
+    let segs = ZoomEditorModel.pair(kfs, defaultScale: 1.6, defaultHold: 1.8)
+    #expect(segs.count == 1 && segs[0].kind == .manual && segs[0].end == nil)
+}
+
+@Test func applyWritesSegmentEditsBack() {
+    let kfs = [
+        click(2.0),
+        ClickLogger.Keyframe(time: 5.0, x: 0.5, y: 0.5, kind: "zin"),
+        ClickLogger.Keyframe(time: 9.0, x: 0.5, y: 0.5, kind: "zout"),
+    ]
+    var segs = ZoomEditorModel.pair(kfs, defaultScale: 1.6, defaultHold: 1.8)
+    segs[0].enabled = false
+    segs[0].scale = 2.0
+    segs[1].enabled = false          // manual 段
+    let out = ZoomEditorModel.apply(segments: segs, to: kfs)
+    #expect(out[0].enabled == false && out[0].scale == 2.0)
+    #expect(out[1].enabled == false)   // zin
+    #expect(out[2].enabled == false)   // zout 跟隨 zin
+}
