@@ -101,10 +101,12 @@ struct SettingsView: View {
     private var shortcutsTab: some View {
         Form {
             LabeledContent(L10n.t(.shortcutRecord)) {
-                ShortcutRecorderField(combo: $prefs.recordHotKey)
+                ShortcutRecorderField(combo: $prefs.recordHotKey,
+                                      isTaken: { $0 == prefs.manualZoomHotKey })
             }
             LabeledContent(L10n.t(.shortcutManualZoom)) {
-                ShortcutRecorderField(combo: $prefs.manualZoomHotKey)
+                ShortcutRecorderField(combo: $prefs.manualZoomHotKey,
+                                      isTaken: { $0 == prefs.recordHotKey })
             }
             Text(L10n.t(.shortcutFieldHint))
                 .font(.system(size: 11)).foregroundStyle(.secondary)
@@ -142,18 +144,23 @@ struct SettingsView: View {
 /// Conflict → red border + revert.
 struct ShortcutRecorderField: NSViewRepresentable {
     @Binding var combo: HotKeyCombo
+    var isTaken: ((HotKeyCombo) -> Bool)? = nil
 
-    func makeNSView(context: Context) -> RecorderView { RecorderView(combo: $combo) }
+    func makeNSView(context: Context) -> RecorderView {
+        RecorderView(combo: $combo, isTaken: isTaken)
+    }
     func updateNSView(_ view: RecorderView, context: Context) { view.refresh(combo) }
 
     final class RecorderView: NSView {
         private let binding: Binding<HotKeyCombo>
+        private let isTaken: ((HotKeyCombo) -> Bool)?
         private var recording = false
         private var conflict = false
         private let label = NSTextField(labelWithString: "")
 
-        init(combo: Binding<HotKeyCombo>) {
+        init(combo: Binding<HotKeyCombo>, isTaken: ((HotKeyCombo) -> Bool)?) {
             binding = combo
+            self.isTaken = isTaken
             super.init(frame: NSRect(x: 0, y: 0, width: 130, height: 24))
             wantsLayer = true
             layer?.cornerRadius = 6
@@ -178,6 +185,7 @@ struct ShortcutRecorderField: NSViewRepresentable {
 
         override func resignFirstResponder() -> Bool {
             recording = false
+            conflict = false
             refresh(binding.wrappedValue)
             return super.resignFirstResponder()
         }
@@ -186,6 +194,7 @@ struct ShortcutRecorderField: NSViewRepresentable {
             guard recording else { super.keyDown(with: event); return }
             if event.keyCode == 53 {   // Esc cancels
                 recording = false
+                conflict = false
                 refresh(binding.wrappedValue)
                 return
             }
@@ -197,6 +206,14 @@ struct ShortcutRecorderField: NSViewRepresentable {
             if candidate == binding.wrappedValue {
                 recording = false
                 refresh(candidate)
+                return
+            }
+            // Taken by another field in this app (e.g. the other shortcut)?
+            // Cheaper and deterministic — check before the Carbon probe.
+            if isTaken?(candidate) == true {
+                conflict = true
+                label.stringValue = L10n.t(.shortcutConflict)
+                restyle()
                 return
             }
             // Validate: can the system actually register it? (probe unregisters
