@@ -14,7 +14,7 @@ extension Notification.Name {
 final class SettingsWindowController {
     static let shared = SettingsWindowController()
     private var window: NSWindow?
-    private var closeObserver: NSObjectProtocol?
+    private var windowObservers: [NSObjectProtocol] = []
 
     func show() {
         if window == nil {
@@ -24,13 +24,18 @@ final class SettingsWindowController {
             w.isReleasedWhenClosed = false
             w.center()
             window = w
-            // Closing the window mid-capture would otherwise leave the global
-            // record hotkey suspended forever (endCapture never runs) — force
-            // the recorder field to resign so capture ends cleanly.
-            closeObserver = NotificationCenter.default.addObserver(
+            // Closing the window (or Cmd+Tabbing away from it) mid-capture would
+            // otherwise leave the global record hotkey suspended forever
+            // (endCapture never runs) — force the recorder field to resign so
+            // capture ends cleanly.
+            windowObservers.append(NotificationCenter.default.addObserver(
                 forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak w] _ in
                 w?.makeFirstResponder(nil)
-            }
+            })
+            windowObservers.append(NotificationCenter.default.addObserver(
+                forName: NSWindow.didResignKeyNotification, object: w, queue: .main) { [weak w] _ in
+                w?.makeFirstResponder(nil)
+            })
         }
         window?.title = L10n.t(.settingsTitle)
         NSApp.activate(ignoringOtherApps: true)
