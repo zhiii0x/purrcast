@@ -21,6 +21,10 @@ final class MenuBarController {
             recordFullScreen: { [weak self] in self?.beginRecording(.fullScreen) },
             recordWindow: { [weak self] in self?.pickWindowAndRecord() },
             recordRegion: { [weak self] in self?.pickRegionAndRecord() },
+            openZoomEditor: { [weak self] url in
+                self?.panel.close()
+                ZoomEditorWindowController.shared.show(recording: url)
+            },
             openSettings: { [weak self] in
                 guard let self else { return }
                 self.panel.close()

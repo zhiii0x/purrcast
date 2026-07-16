@@ -8,6 +8,7 @@ struct PanelActions {
     var recordFullScreen: () -> Void
     var recordWindow: () -> Void
     var recordRegion: () -> Void
+    var openZoomEditor: (URL) -> Void
     var openSettings: () -> Void
     var quit: () -> Void
 }
@@ -182,6 +183,9 @@ struct PanelView: View {
         case .idle:
             HStack(spacing: 6) {
                 chip(L10n.t(.applyZoom), prominent: true) { model.applyZoom() }
+                chip(L10n.t(.editZoom), prominent: false) {
+                    if let recent = model.recent { actions.openZoomEditor(recent.url) }
+                }
                 chip(L10n.t(.revealInFinder), prominent: false) { model.revealInFinder() }
             }
         case .rendering(let fraction):
