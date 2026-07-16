@@ -35,6 +35,7 @@ enum L10n {
         case aboutApp
         case editZoom, zoomEditorTitle, segmentClick, segmentManual
         case renderButton, noKeyframes, segmentToEnd
+        case playPauseHint, noSelection
     }
 
     /// Translate using the current preference (formats args if given).
@@ -136,6 +137,8 @@ enum L10n {
         case .renderButton: return "Render"
         case .noKeyframes: return "這支錄影沒有 zoom 標記"
         case .segmentToEnd: return "結尾"
+        case .playPauseHint: return "空白鍵 播放/暫停 · 點時間軸跳播"
+        case .noSelection: return "點時間軸色塊選取段落"
         }
     }
 
@@ -186,6 +189,8 @@ enum L10n {
         case .renderButton: return "Render"
         case .noKeyframes: return "No zoom keyframes in this recording"
         case .segmentToEnd: return "end"
+        case .playPauseHint: return "Space to play/pause · click the timeline to seek"
+        case .noSelection: return "Click a timeline block to select a segment"
         }
     }
 }

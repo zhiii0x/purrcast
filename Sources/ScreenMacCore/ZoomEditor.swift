@@ -213,15 +213,23 @@ final class ZoomEditorWindowController {
         let host = NSHostingController(rootView: ZoomEditorView(model: model))
         if window == nil {
             let w = NSWindow(contentViewController: host)
-            w.styleMask = [.titled, .closable]
+            w.styleMask = [.titled, .closable, .resizable]
             w.isReleasedWhenClosed = false
+            w.setContentSize(NSSize(width: 720, height: 540))
             w.center()
             window = w
             // The model's autosave is debounced — flush on close so an edit
             // made just before closing (or quitting) isn't lost.
             closeObserver = NotificationCenter.default.addObserver(
                 forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.model?.flushPendingSave() }
+                MainActor.assumeIsolated {
+                    self?.model?.flushPendingSave()
+                    // Detach the SwiftUI content so onDisappear fires and the
+                    // preview engine shuts down (window close doesn't release the
+                    // contentViewController on its own — isReleasedWhenClosed is
+                    // false and the app can idle for days).
+                    self?.window?.contentViewController = nil
+                }
             }
         } else {
             window?.contentViewController = host
@@ -234,45 +242,105 @@ final class ZoomEditorWindowController {
 
 struct ZoomEditorView: View {
     @ObservedObject var model: ZoomEditorModel
+    @StateObject private var engine: PreviewEngine
+
+    init(model: ZoomEditorModel) {
+        self.model = model
+        _engine = StateObject(wrappedValue: PreviewEngine(model: model))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.segments.isEmpty {
-                Spacer()
-                Text(L10n.t(.noKeyframes))
-                    .foregroundStyle(.secondary)
-                Spacer()
-            } else {
-                ScrollView {
-                    VStack(spacing: 8) {
-                        ForEach($model.segments) { $seg in
-                            SegmentRow(segment: $seg,
-                                       thumbnail: nil)
-                        }
-                    }
-                    .padding(14)
-                }
-            }
+            PlayerPreviewView(engine: engine)
+                .frame(minHeight: 280, maxHeight: .infinity)
+                .overlay(alignment: .topTrailing) { zoomBadge }
+
+            controls
+            TimelineView(model: model,
+                         currentTime: engine.currentTime,
+                         onSeek: { engine.seek(to: $0) })
+                .frame(height: 64)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 6)
             Divider()
-            bottomBar
+            inspectorBar
         }
-        .frame(width: 560, height: 420)
+        .frame(minWidth: 720, minHeight: 540)
+        .onReceive(model.$segments) { _ in engine.refreshPaused() }
+        .onDisappear { engine.shutdown() }
     }
 
-    @ViewBuilder private var bottomBar: some View {
+    @ViewBuilder private var zoomBadge: some View {
+        if engine.zoomLevel > 1.01 {
+            Text(String(format: "%.1f×", engine.zoomLevel))
+                .font(.system(size: 10, weight: .semibold)).monospacedDigit()
+                .padding(.horizontal, 7).padding(.vertical, 3)
+                .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 5))
+                .foregroundStyle(.orange)
+                .padding(8)
+        }
+    }
+
+    private var controls: some View {
         HStack(spacing: 10) {
+            Button(action: { engine.togglePlay() }) {
+                Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.space, modifiers: [])
+            Text("\(Self.mmss(engine.currentTime)) / \(Self.mmss(model.duration))")
+                .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
+            Spacer()
+            Text(L10n.t(.playPauseHint))
+                .font(.system(size: 10.5)).foregroundStyle(.tertiary)
+        }
+        .padding(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))
+    }
+
+    // MARK: - Inspector
+
+    private var selectedIndex: Int? {
+        guard let id = model.selectedSegmentID else { return nil }
+        return model.segments.firstIndex { $0.id == id }
+    }
+
+    @ViewBuilder private var inspectorBar: some View {
+        HStack(spacing: 12) {
+            if let idx = selectedIndex {
+                let binding = $model.segments[idx]
+                Toggle("", isOn: binding.enabled)
+                    .toggleStyle(.checkbox).labelsHidden()
+                Text(L10n.t(model.segments[idx].kind == .click ? .segmentClick : .segmentManual))
+                    .font(.system(size: 10, weight: .semibold))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(model.segments[idx].kind == .click
+                                ? AnyShapeStyle(.quaternary)
+                                : AnyShapeStyle(.tint.opacity(0.3)),
+                                in: RoundedRectangle(cornerRadius: 4))
+                Text(timeLabel(model.segments[idx]))
+                    .font(.system(size: 11)).monospacedDigit()
+                inspectorSlider(binding.scale, 1.0...2.5,
+                                display: String(format: "%.1f×", model.segments[idx].scale),
+                                enabled: model.segments[idx].enabled)
+                if model.segments[idx].kind == .click {
+                    inspectorSlider(binding.hold, 0.5...4.0,
+                                    display: String(format: "%.1fs", model.segments[idx].hold),
+                                    enabled: model.segments[idx].enabled)
+                }
+            } else {
+                Text(model.segments.isEmpty ? L10n.t(.noKeyframes) : L10n.t(.noSelection))
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Spacer()
             switch model.renderState {
-            case .idle:
-                Spacer()
+            case .idle: EmptyView()
             case .rendering(let fraction):
-                ProgressView(value: fraction).controlSize(.small)
+                ProgressView(value: fraction).controlSize(.small).frame(width: 90)
                 Text("\(Int(fraction * 100))%")
                     .font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                Spacer()
             case .failed(let message):
                 Text("\(L10n.t(.zoomFailed)): \(message)")
                     .font(.caption).foregroundStyle(.red).lineLimit(1)
-                Spacer()
             }
             Button(L10n.t(.renderButton)) { model.render() }
                 .keyboardShortcut(.defaultAction)
@@ -281,58 +349,13 @@ struct ZoomEditorView: View {
         }
         .padding(EdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14))
     }
-}
 
-/// One segment row: thumbnail + zoom-region box, enable toggle, type/time,
-/// scale + hold sliders.
-private struct SegmentRow: View {
-    @Binding var segment: ZoomSegment
-    let thumbnail: NSImage?
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            thumbnailView
-            Toggle("", isOn: $segment.enabled)
-                .toggleStyle(.checkbox).labelsHidden()
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Text(L10n.t(segment.kind == .click ? .segmentClick : .segmentManual))
-                        .font(.system(size: 10, weight: .semibold))
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(segment.kind == .click
-                                    ? AnyShapeStyle(.quaternary)
-                                    : AnyShapeStyle(.tint.opacity(0.3)),
-                                    in: RoundedRectangle(cornerRadius: 4))
-                    Text(timeLabel)
-                        .font(.system(size: 12)).monospacedDigit()
-                }
-                slider($segment.scale, 1.0...2.5,
-                       display: String(format: "%.1f×", segment.scale))
-                if segment.kind == .click {
-                    slider($segment.hold, 0.5...4.0,
-                           display: String(format: "%.1fs", segment.hold))
-                }
-            }
-            .opacity(segment.enabled ? 1 : 0.4)
-        }
-        .padding(10)
-        .background(.quinary, in: RoundedRectangle(cornerRadius: 10))
-    }
-
-    private var timeLabel: String {
-        if segment.kind == .manual {
-            let end = segment.end.map(Self.mmss) ?? L10n.t(.segmentToEnd)
-            return "\(Self.mmss(segment.start))–\(end)"
-        }
-        return Self.mmss(segment.start)
-    }
-
-    private func slider(_ value: Binding<Double>,
-                        _ range: ClosedRange<Double>, display: String) -> some View {
-        HStack(spacing: 8) {
+    private func inspectorSlider(_ value: Binding<Double>, _ range: ClosedRange<Double>,
+                                 display: String, enabled: Bool) -> some View {
+        HStack(spacing: 6) {
             Slider(value: value, in: range)
-                .controlSize(.small)
-                .disabled(!segment.enabled)
+                .controlSize(.small).frame(width: 110)
+                .disabled(!enabled)
             Text(display)
                 .font(.system(size: 11)).monospacedDigit()
                 .frame(width: 38, alignment: .trailing)
@@ -340,38 +363,100 @@ private struct SegmentRow: View {
         }
     }
 
-    @ViewBuilder private var thumbnailView: some View {
-        ZStack {
-            if let thumbnail {
-                Image(nsImage: thumbnail).resizable().aspectRatio(contentMode: .fill)
-            } else {
-                Rectangle().fill(.quaternary)
-            }
-            // Zoom-region box: the visible area after punching in — 1/scale of
-            // the frame, placed by the renderer's fixed-point geometry (always
-            // in-bounds for focus ∈ [0,1], scale ≥ 1 — no clamping needed).
-            GeometryReader { geo in
-                let w = geo.size.width / segment.scale
-                let h = geo.size.height / segment.scale
-                // Fixed-point zoom (matches ZoomRenderer.transform): the focus
-                // pixel keeps its own position, so the visible window's centre
-                // is focus·(1 − 1/scale) + frame/(2·scale) — NOT the focus.
-                let cx = segment.focus.x * geo.size.width * (1 - 1 / segment.scale) + w / 2
-                let cy = segment.focus.y * geo.size.height * (1 - 1 / segment.scale) + h / 2
-                RoundedRectangle(cornerRadius: 4)
-                    .strokeBorder(.orange, lineWidth: 1.5)
-                    .frame(width: w, height: h)
-                    .position(x: cx, y: cy)
-                    .opacity(segment.enabled ? 1 : 0.3)
-            }
+    private func timeLabel(_ seg: ZoomSegment) -> String {
+        if seg.kind == .manual {
+            let end = seg.end.map(Self.mmss) ?? L10n.t(.segmentToEnd)
+            return "\(Self.mmss(seg.start))–\(end)"
         }
-        .frame(width: 96, height: 54)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        return Self.mmss(seg.start)
     }
 
     static func mmss(_ seconds: Double) -> String {
         guard seconds.isFinite else { return "0:00" }
         let total = Int(seconds.rounded())
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+/// The segment track: ruler, blocks (width reacts live to hold edits),
+/// playhead, click-to-select/seek.
+struct TimelineView: View {
+    @ObservedObject var model: ZoomEditorModel
+    let currentTime: Double
+    let onSeek: (Double) -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 8).fill(.quinary)
+
+                if model.duration > 0 {
+                    ruler(width: width)
+                    ForEach(model.segments) { seg in
+                        let f = StudioTimelineMath.blockFraction(
+                            start: seg.start, end: seg.end, hold: seg.hold,
+                            kind: seg.kind, duration: model.duration)
+                        // Pixel floor mirrors blockFraction's shift-left trick:
+                        // the 6pt minimum must not push the block past the track end.
+                        let blockW = max(6, f.w * width)
+                        let blockX = min(f.x * width, width - blockW)
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(blockColor(seg))
+                            .overlay {
+                                if model.selectedSegmentID == seg.id {
+                                    RoundedRectangle(cornerRadius: 5)
+                                        .strokeBorder(.orange, lineWidth: 2)
+                                }
+                            }
+                            .frame(width: blockW, height: 28)
+                            .offset(x: blockX, y: 22)
+                    }
+                    // Playhead
+                    Rectangle().fill(.red)
+                        .frame(width: 2)
+                        .offset(x: min(max(currentTime / model.duration, 0), 1) * width)
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onEnded { g in
+                handleTap(at: g.location, width: width)
+            })
+        }
+    }
+
+    private func handleTap(at point: CGPoint, width: CGFloat) {
+        guard model.duration > 0, width > 0 else { return }
+        let time = Double(point.x / width) * model.duration
+        // Hit-test blocks (topmost = last in sorted order wins on overlap),
+        // using the SAME pixel-floor geometry the blocks are drawn with.
+        for seg in model.segments.reversed() {
+            let f = StudioTimelineMath.blockFraction(
+                start: seg.start, end: seg.end, hold: seg.hold,
+                kind: seg.kind, duration: model.duration)
+            let blockW = max(6, f.w * width)
+            let blockX = min(f.x * width, width - blockW)
+            if point.x >= blockX && point.x <= blockX + blockW && point.y >= 18 {
+                model.selectedSegmentID = seg.id
+                onSeek(seg.start)
+                return
+            }
+        }
+        onSeek(time)
+    }
+
+    private func blockColor(_ seg: ZoomSegment) -> Color {
+        if !seg.enabled { return Color.white.opacity(0.18) }
+        return seg.kind == .click ? Color.blue : Color(red: 0.37, green: 0.51, blue: 0.67)
+    }
+
+    @ViewBuilder private func ruler(width: CGFloat) -> some View {
+        let step = StudioTimelineMath.rulerStep(duration: model.duration)
+        ForEach(Array(stride(from: 0.0, through: model.duration, by: step)), id: \.self) { t in
+            Text(ZoomEditorView.mmss(t))
+                .font(.system(size: 8)).monospacedDigit()
+                .foregroundStyle(.tertiary)
+                .offset(x: (t / model.duration) * width + 3, y: 3)
+        }
     }
 }
