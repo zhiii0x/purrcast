@@ -146,9 +146,9 @@ final class ZoomEditorModel: ObservableObject {
         let targets = segments.map { (id: $0.id, time: $0.start) }
         Task { [weak self] in
             for t in targets {
+                guard let self else { return }
                 let time = CMTime(seconds: max(0.05, t.time), preferredTimescale: 600)
                 if let cg = try? await gen.image(at: time).image {
-                    guard let self else { return }
                     self.thumbnails[t.id] = NSImage(cgImage: cg, size: .zero)
                 }
             }
@@ -177,5 +177,178 @@ final class ZoomEditorModel: ObservableObject {
                 self?.renderState = .failed(error.localizedDescription)
             }
         }
+    }
+}
+
+/// Singleton window host — same pattern as SettingsWindowController.
+@MainActor
+final class ZoomEditorWindowController {
+    static let shared = ZoomEditorWindowController()
+    private var window: NSWindow?
+    private var model: ZoomEditorModel?
+    private var closeObserver: NSObjectProtocol?
+
+    func show(recording: URL) {
+        let model = ZoomEditorModel(recording: recording)
+        self.model = model
+        model.load()
+        let host = NSHostingController(rootView: ZoomEditorView(model: model))
+        if window == nil {
+            let w = NSWindow(contentViewController: host)
+            w.styleMask = [.titled, .closable]
+            w.isReleasedWhenClosed = false
+            w.center()
+            window = w
+            // The model's autosave is debounced — flush on close so an edit
+            // made just before closing (or quitting) isn't lost.
+            closeObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.model?.flushPendingSave() }
+            }
+        } else {
+            window?.contentViewController = host
+        }
+        window?.title = "\(L10n.t(.zoomEditorTitle)) — \(recording.lastPathComponent)"
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+}
+
+struct ZoomEditorView: View {
+    @ObservedObject var model: ZoomEditorModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if model.segments.isEmpty {
+                Spacer()
+                Text(L10n.t(.noKeyframes))
+                    .foregroundStyle(.secondary)
+                Spacer()
+            } else {
+                ScrollView {
+                    VStack(spacing: 8) {
+                        ForEach($model.segments) { $seg in
+                            SegmentRow(segment: $seg,
+                                       thumbnail: model.thumbnails[seg.id])
+                        }
+                    }
+                    .padding(14)
+                }
+            }
+            Divider()
+            bottomBar
+        }
+        .frame(width: 560, height: 420)
+    }
+
+    @ViewBuilder private var bottomBar: some View {
+        HStack(spacing: 10) {
+            switch model.renderState {
+            case .idle:
+                Spacer()
+            case .rendering(let fraction):
+                ProgressView(value: fraction).controlSize(.small)
+                Text("\(Int(fraction * 100))%")
+                    .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            case .failed(let message):
+                Text("\(L10n.t(.zoomFailed)): \(message)")
+                    .font(.caption).foregroundStyle(.red).lineLimit(1)
+                Spacer()
+            }
+            Button(L10n.t(.renderButton)) { model.render() }
+                .keyboardShortcut(.defaultAction)
+                .disabled({ if case .rendering = model.renderState { return true }
+                            return model.segments.isEmpty }())
+        }
+        .padding(EdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14))
+    }
+}
+
+/// One segment row: thumbnail + zoom-region box, enable toggle, type/time,
+/// scale + hold sliders.
+private struct SegmentRow: View {
+    @Binding var segment: ZoomSegment
+    let thumbnail: NSImage?
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            thumbnailView
+            Toggle("", isOn: $segment.enabled)
+                .toggleStyle(.checkbox).labelsHidden()
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Text(L10n.t(segment.kind == .click ? .segmentClick : .segmentManual))
+                        .font(.system(size: 10, weight: .semibold))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(segment.kind == .click
+                                    ? AnyShapeStyle(.quaternary)
+                                    : AnyShapeStyle(.tint.opacity(0.3)),
+                                    in: RoundedRectangle(cornerRadius: 4))
+                    Text(timeLabel)
+                        .font(.system(size: 12)).monospacedDigit()
+                }
+                slider($segment.scale, 1.0...2.5,
+                       display: String(format: "%.1f×", segment.scale))
+                if segment.kind == .click {
+                    slider($segment.hold, 0.5...4.0,
+                           display: String(format: "%.1fs", segment.hold))
+                }
+            }
+            .opacity(segment.enabled ? 1 : 0.4)
+        }
+        .padding(10)
+        .background(.quinary, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var timeLabel: String {
+        if segment.kind == .manual {
+            let end = segment.end.map(Self.mmss) ?? L10n.t(.segmentToEnd)
+            return "\(Self.mmss(segment.start))–\(end)"
+        }
+        return Self.mmss(segment.start)
+    }
+
+    private func slider(_ value: Binding<Double>,
+                        _ range: ClosedRange<Double>, display: String) -> some View {
+        HStack(spacing: 8) {
+            Slider(value: value, in: range)
+                .controlSize(.small)
+                .disabled(!segment.enabled)
+            Text(display)
+                .font(.system(size: 11)).monospacedDigit()
+                .frame(width: 38, alignment: .trailing)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var thumbnailView: some View {
+        ZStack {
+            if let thumbnail {
+                Image(nsImage: thumbnail).resizable().aspectRatio(contentMode: .fill)
+            } else {
+                Rectangle().fill(.quaternary)
+            }
+            // Zoom-region box: the visible area after punching in — centred on
+            // the focus point, 1/scale of the frame, clamped inside bounds.
+            GeometryReader { geo in
+                let w = geo.size.width / segment.scale
+                let h = geo.size.height / segment.scale
+                let cx = min(max(segment.focus.x * geo.size.width, w / 2), geo.size.width - w / 2)
+                let cy = min(max(segment.focus.y * geo.size.height, h / 2), geo.size.height - h / 2)
+                RoundedRectangle(cornerRadius: 4)
+                    .strokeBorder(.orange, lineWidth: 1.5)
+                    .frame(width: w, height: h)
+                    .position(x: cx, y: cy)
+                    .opacity(segment.enabled ? 1 : 0.3)
+            }
+        }
+        .frame(width: 96, height: 54)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+
+    static func mmss(_ seconds: Double) -> String {
+        guard seconds.isFinite else { return "0:00" }
+        let total = Int(seconds.rounded())
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 }
