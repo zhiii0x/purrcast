@@ -104,15 +104,21 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         // config.microphoneCaptureDeviceID = nil  // default input device
 
         let url = Self.makeOutputURL()
-        try configureWriter(url: url, width: pixelWidth, height: pixelHeight)
+        try configureWriter(url: url, width: pixelWidth, height: pixelHeight,
+                            includeSystemAudio: prefs.captureSystemAudio,
+                            includeMicrophone: prefs.captureMicrophone)
         outputURL = url
         loggedFailure = false
         debugLog("start: \(pixelWidth)x\(pixelHeight) -> \(url.lastPathComponent)")
 
         let stream = SCStream(filter: filter, configuration: config, delegate: self)
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: sampleQueue)
-        try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: sampleQueue)
-        try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: sampleQueue)
+        if prefs.captureSystemAudio {
+            try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: sampleQueue)
+        }
+        if prefs.captureMicrophone {
+            try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: sampleQueue)
+        }
         self.stream = stream
 
         try await stream.startCapture()
@@ -210,7 +216,8 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
 
     // MARK: - Writer setup
 
-    private func configureWriter(url: URL, width: Int, height: Int) throws {
+    private func configureWriter(url: URL, width: Int, height: Int,
+                                 includeSystemAudio: Bool, includeMicrophone: Bool) throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
 
         let videoSettings: [String: Any] = [
@@ -223,19 +230,29 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         guard writer.canAdd(videoInput) else { throw EngineError.writerInit }
         writer.add(videoInput)
 
+        // Only add audio inputs that will actually receive samples — an unfed
+        // input risks a bad finishWriting() (moov-less file).
         let audioSettings: [String: Any] = [
             AVFormatIDKey: kAudioFormatMPEG4AAC,
             AVSampleRateKey: 48_000,
             AVNumberOfChannelsKey: 2,
             AVEncoderBitRateKey: 160_000
         ]
-        let systemAudioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
-        systemAudioInput.expectsMediaDataInRealTime = true
-        writer.add(systemAudioInput)
+        var systemAudioInput: AVAssetWriterInput?
+        if includeSystemAudio {
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
+            input.expectsMediaDataInRealTime = true
+            writer.add(input)
+            systemAudioInput = input
+        }
 
-        let micInput = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
-        micInput.expectsMediaDataInRealTime = true
-        writer.add(micInput)
+        var micInput: AVAssetWriterInput?
+        if includeMicrophone {
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
+            input.expectsMediaDataInRealTime = true
+            writer.add(input)
+            micInput = input
+        }
 
         self.writer = writer
         self.videoInput = videoInput
@@ -311,9 +328,9 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
     /// for this app on this machine).
     private func debugLog(_ msg: String) {
         let line = "\(Date()) \(msg)\n"
-        let dir = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let logURL = dir.appendingPathComponent("ScreenMac/screenmac-debug.log")
+        let dir = Preferences.shared.resolvedSaveDirectory
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let logURL = dir.appendingPathComponent("screenmac-debug.log")
         guard let data = line.data(using: .utf8) else { return }
         if let fh = try? FileHandle(forWritingTo: logURL) {
             fh.seekToEndOfFile(); fh.write(data); try? fh.close()
