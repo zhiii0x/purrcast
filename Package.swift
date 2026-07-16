@@ -8,6 +8,11 @@ let package = Package(
         .target(
             name: "ScreenMacCore",
             path: "Sources/ScreenMacCore",
+            resources: [
+                // Pixel-art tabby cat menu-bar icons (idle / recording).
+                .copy("Resources/menubar-idle.png"),
+                .copy("Resources/menubar-recording.png")
+            ],
             swiftSettings: [
                 // Keep the concurrency checker relaxed for the MVP; the
                 // ScreenCaptureKit + AVAssetWriter pipeline uses callback queues

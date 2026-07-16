@@ -20,14 +20,56 @@ enum Icons {
         }
     }
 
-    /// Menu-bar icon. Idle: template record glyph (adapts to menu bar theme).
-    /// Recording: red stop glyph, not template so the red survives.
+    /// Menu-bar icon — the pixel-art tabby cat. Idle: cat profile. Recording:
+    /// cat holding a camcorder. Colored PNGs, so neither state is a template
+    /// image (the elapsed-timer text next to it stays red regardless).
     static func statusIcon(recording: Bool) -> NSImage {
+        if let cat = pixelCat(named: recording ? "menubar-recording" : "menubar-idle") {
+            return cat
+        }
+        // Fallback: code-drawn glyphs, e.g. if the resource bundle wasn't
+        // copied next to a bare binary. Never crash over an icon.
         let img = image(recording ? .stop : .record, pointSize: 18,
                         color: recording ? .systemRed : .black)
         img.isTemplate = !recording
         return img
     }
+
+    /// Loads a 36px-tall pixel-art PNG and sizes it to 18pt for the menu bar
+    /// (width proportional; the @2x pixels carry the retina detail).
+    private static func pixelCat(named name: String) -> NSImage? {
+        guard let url = resourceBundle?.url(forResource: name, withExtension: "png"),
+              let img = NSImage(contentsOf: url),
+              let rep = img.representations.first else { return nil }
+        let height: CGFloat = 18
+        img.size = NSSize(width: height * CGFloat(rep.pixelsWide) / CGFloat(rep.pixelsHigh),
+                          height: height)
+        img.isTemplate = false
+        return img
+    }
+
+    /// SPM resource bundle, resolved with the same candidates as the generated
+    /// `Bundle.module` accessor but without its fatalError — a missing bundle
+    /// degrades to the drawn glyphs instead of crashing the app.
+    private static let resourceBundle: Bundle? = {
+        let bundleName = "ScreenMac_ScreenMacCore.bundle"
+        let candidates: [URL?] = [
+            Bundle.main.resourceURL,
+            Bundle(for: BundleFinder.self).resourceURL,
+            Bundle.main.bundleURL,
+            // swift test: the bundle sits NEXT TO the .xctest bundle in .build/<config>/.
+            Bundle(for: BundleFinder.self).bundleURL.deletingLastPathComponent(),
+        ]
+        for candidate in candidates {
+            if let url = candidate?.appendingPathComponent(bundleName),
+               let bundle = Bundle(url: url) {
+                return bundle
+            }
+        }
+        return nil
+    }()
+
+    private final class BundleFinder {}
 
     // MARK: - Drawing (24×24 flipped grid)
 

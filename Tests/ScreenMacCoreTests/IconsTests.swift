@@ -48,10 +48,34 @@ private func hasVisiblePixels(_ image: NSImage) -> Bool {
     #expect(alpha(atGrid: 12, 6) > 0.5, "outer ring (r=6) must be solid")
 }
 
+/// Orange-tabby pixels prove the PNG resource actually loaded — the code-drawn
+/// fallback is monochrome black (idle) / red (recording), and red fails the
+/// green-channel check.
+private func hasOrangePixels(_ image: NSImage) -> Bool {
+    guard let tiff = image.tiffRepresentation,
+          let rep = NSBitmapImageRep(data: tiff) else { return false }
+    for x in 0..<rep.pixelsWide {
+        for y in 0..<rep.pixelsHigh {
+            if let c = rep.colorAt(x: x, y: y), c.alphaComponent > 0.5,
+               c.redComponent > 0.55,
+               c.greenComponent > 0.35,
+               c.blueComponent < c.redComponent - 0.2 {
+                return true
+            }
+        }
+    }
+    return false
+}
+
+/// Status icons are the colored pixel-art tabby cat PNGs — neither state is a
+/// template image (color must survive the menu bar).
 @Test func statusIconStates() {
     let idle = Icons.statusIcon(recording: false)
     let rec = Icons.statusIcon(recording: true)
-    #expect(idle.isTemplate)
+    #expect(!idle.isTemplate)
     #expect(!rec.isTemplate)
     #expect(hasVisiblePixels(idle) && hasVisiblePixels(rec))
+    #expect(hasOrangePixels(idle), "idle should be the pixel cat, not the drawn fallback")
+    #expect(hasOrangePixels(rec), "recording should be the pixel cat, not the drawn fallback")
+    #expect(idle.tiffRepresentation != rec.tiffRepresentation, "states must be visually distinct")
 }
