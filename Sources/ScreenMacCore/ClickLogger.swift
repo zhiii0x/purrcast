@@ -15,6 +15,19 @@ final class ClickLogger {
         /// nil / "click" = transient auto-zoom; "zin"/"zout" = sustained manual
         /// zoom toggled by hotkey.
         var kind: String?
+        // Post-edit overrides (Zoom editor). All optional so legacy sidecars
+        // decode unchanged and old builds ignore edited files gracefully.
+        var enabled: Bool?    // nil = true
+        var scale: Double?    // nil = global Preferences.zoomScale at render
+        var hold: Double?     // nil = global Preferences.zoomHold; clicks only
+
+        var isEnabled: Bool { enabled ?? true }
+
+        init(time: Double, x: Double, y: Double, kind: String? = nil,
+             enabled: Bool? = nil, scale: Double? = nil, hold: Double? = nil) {
+            self.time = time; self.x = x; self.y = y; self.kind = kind
+            self.enabled = enabled; self.scale = scale; self.hold = hold
+        }
     }
 
     private var monitor: Any?
