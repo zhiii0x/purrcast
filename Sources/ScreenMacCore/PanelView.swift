@@ -155,10 +155,10 @@ struct PanelView: View {
                         Text("\(L10n.relativeFormatter().localizedString(for: recent.modified, relativeTo: Date())) · \(Self.mmss(recent.duration))")
                             .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)
-                        zoomRow
                     }
                     Spacer(minLength: 0)
                 }
+                zoomRow
             }
         }
         .padding(EdgeInsets(top: 8, leading: 14, bottom: 10, trailing: 14))
