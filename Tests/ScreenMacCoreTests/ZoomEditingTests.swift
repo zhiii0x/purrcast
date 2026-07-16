@@ -58,3 +58,14 @@ private func click(_ t: Double, enabled: Bool? = nil, scale: Double? = nil,
     let (s, _) = ZoomRenderer.target(at: 3.0, clicks: kfs, tuning: tuning)
     #expect(s == 1.9)
 }
+
+@Test func targetHoldsZoomWhenOnlyZoutDisabled() {
+    // Hand-edited sidecar edge: disabling only the zout half of a pair makes
+    // the zin behave like an unterminated manual zoom — held to the end.
+    let kfs = [
+        ClickLogger.Keyframe(time: 1.0, x: 0.5, y: 0.5, kind: "zin"),
+        ClickLogger.Keyframe(time: 5.0, x: 0.5, y: 0.5, kind: "zout", enabled: false),
+    ]
+    let (s, _) = ZoomRenderer.target(at: 30.0, clicks: kfs, tuning: tuning)
+    #expect(s == CGFloat(tuning.scale))
+}

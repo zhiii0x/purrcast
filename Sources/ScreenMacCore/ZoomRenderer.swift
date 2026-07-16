@@ -144,10 +144,13 @@ enum ZoomRenderer {
     static func target(at t: Double,
                        clicks: [ClickLogger.Keyframe],
                        tuning: Tuning) -> (CGFloat, CGPoint) {
-        let active = clicks.filter { $0.isEnabled }
+        let active = clicks.lazy.filter { $0.isEnabled }
 
         // Manual hotkey zoom (sustained) wins: hold the zoom from a "zin" until
         // the matching "zout", regardless of the click hold window.
+        // Note: a disabled zout with its zin still enabled extends the zoom to
+        // the end of the clip (the editor always toggles pairs together; only
+        // hand-edited sidecars can desync).
         var manual: ClickLogger.Keyframe?
         for k in active where (k.kind == "zin" || k.kind == "zout") && k.time <= t {
             manual = k
