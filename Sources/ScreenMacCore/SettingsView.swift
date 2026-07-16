@@ -47,22 +47,16 @@ struct SettingsView: View {
     @ObservedObject var prefs = Preferences.shared
 
     var body: some View {
+        // Text-only tabs: macOS TabView doesn't render custom images in
+        // tabItem labels. Fixed frame keeps the window from jumping between
+        // tabs of different content heights.
         TabView {
-            generalTab
-                .tabItem { Label { Text(L10n.t(.tabGeneral)) } icon: {
-                    Image(nsImage: Icons.image(.tabGeneral, pointSize: 18)) } }
-            recordingTab
-                .tabItem { Label { Text(L10n.t(.tabRecording)) } icon: {
-                    Image(nsImage: Icons.image(.tabRecording, pointSize: 18)) } }
-            zoomTab
-                .tabItem { Label { Text(L10n.t(.tabZoom)) } icon: {
-                    Image(nsImage: Icons.image(.tabZoom, pointSize: 18)) } }
-            shortcutsTab
-                .tabItem { Label { Text(L10n.t(.tabShortcuts)) } icon: {
-                    Image(nsImage: Icons.image(.tabShortcuts, pointSize: 18)) } }
+            generalTab.tabItem { Text(L10n.t(.tabGeneral)) }
+            recordingTab.tabItem { Text(L10n.t(.tabRecording)) }
+            zoomTab.tabItem { Text(L10n.t(.tabZoom)) }
+            shortcutsTab.tabItem { Text(L10n.t(.tabShortcuts)) }
         }
-        .frame(width: 440)
-        .padding(.bottom, 4)
+        .frame(width: 480, height: 300)
     }
 
     // MARK: - Tabs
@@ -87,7 +81,7 @@ struct SettingsView: View {
 
             Toggle(L10n.t(.showPanelAfterStop), isOn: $prefs.showPanelAfterStop)
         }
-        .padding(20)
+        .formStyle(.grouped)
     }
 
     private var recordingTab: some View {
@@ -100,7 +94,7 @@ struct SettingsView: View {
             Toggle(L10n.t(.systemAudio), isOn: $prefs.captureSystemAudio)
             Toggle(L10n.t(.microphone), isOn: $prefs.captureMicrophone)
         }
-        .padding(20)
+        .formStyle(.grouped)
     }
 
     private var zoomTab: some View {
@@ -116,35 +110,44 @@ struct SettingsView: View {
                 Button(L10n.t(.resetDefaults)) { prefs.resetZoomDefaults() }
             }
         }
-        .padding(20)
+        .formStyle(.grouped)
     }
 
     private var shortcutsTab: some View {
         Form {
-            LabeledContent(L10n.t(.shortcutRecord)) {
+            // HStack instead of LabeledContent: the recorder NSView has no text
+            // baseline, so LabeledContent top-aligns the label against it.
+            HStack {
+                Text(L10n.t(.shortcutRecord))
+                Spacer()
                 ShortcutRecorderField(combo: $prefs.recordHotKey,
                                       isTaken: { $0 == prefs.manualZoomHotKey })
+                    .frame(width: 130, height: 24)
             }
-            LabeledContent(L10n.t(.shortcutManualZoom)) {
+            HStack {
+                Text(L10n.t(.shortcutManualZoom))
+                Spacer()
                 ShortcutRecorderField(combo: $prefs.manualZoomHotKey,
                                       isTaken: { $0 == prefs.recordHotKey })
+                    .frame(width: 130, height: 24)
             }
             Text(L10n.t(.shortcutFieldHint))
-                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.secondary)
         }
-        .padding(20)
+        .formStyle(.grouped)
     }
 
     // MARK: - Helpers
 
     private func sliderRow(_ label: String, _ value: Binding<Double>,
                            _ range: ClosedRange<Double>, display: String) -> some View {
-        HStack {
-            Text(label).frame(width: 90, alignment: .leading)
-            Slider(value: value, in: range)
-            Text(display).monospacedDigit()
-                .frame(width: 48, alignment: .trailing)
-                .foregroundStyle(.secondary)
+        LabeledContent(label) {
+            HStack(spacing: 8) {
+                Slider(value: value, in: range)
+                Text(display).monospacedDigit()
+                    .frame(width: 44, alignment: .trailing)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -272,7 +275,13 @@ struct ShortcutRecorderField: NSViewRepresentable {
 
         override func layout() {
             super.layout()
-            label.frame = bounds.insetBy(dx: 4, dy: 3)
+            // Centre the text vertically — the field may be laid out taller
+            // than its intrinsic 24pt inside SwiftUI containers.
+            label.sizeToFit()
+            label.frame = NSRect(x: 4,
+                                 y: (bounds.height - label.frame.height) / 2,
+                                 width: bounds.width - 8,
+                                 height: label.frame.height)
         }
 
         private func restyle() {

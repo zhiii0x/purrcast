@@ -37,6 +37,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.registerRecordHotKey()
         })
 
+        // Debug hook: open the settings window on launch (UI inspection).
+        if ProcessInfo.processInfo.environment["SCREENMAC_OPEN_SETTINGS"] != nil {
+            SettingsWindowController.shared.show()
+        }
+
         if ProcessInfo.processInfo.environment["SCREENMAC_AUTOSTART"] != nil {
             NSLog("[ScreenMac] AUTOSTART — record for 8s then finalize and quit")
             let region = ProcessInfo.processInfo.environment["SCREENMAC_REGION"]
