@@ -24,16 +24,28 @@ enum ZoomRenderer {
         }
     }
 
-    // Tuning knobs.
-    private static let zoomScale: CGFloat = 1.6     // punch-in magnification
-    private static let holdWindow: Double = 1.8     // seconds a click stays "active"
     private static let sampleRate: Double = 30.0    // transform samples / sec
-    private static let smoothing: CGFloat = 0.16    // per-sample lerp toward target
     /// AVFoundation layer-instruction transforms use a top-left origin here; flip
     /// if a render ever comes out vertically inverted.
     private static let flipY = false
 
-    static func render(recording url: URL) async throws -> URL {
+    /// Tuning knobs, loaded from Preferences per render (UI-adjustable).
+    struct Tuning {
+        var scale: CGFloat
+        var hold: Double
+        var smoothing: CGFloat
+
+        static func fromPreferences() -> Tuning {
+            let p = Preferences.shared
+            return Tuning(scale: CGFloat(p.zoomScale),
+                          hold: p.zoomHold,
+                          smoothing: CGFloat(p.zoomSmoothing))
+        }
+    }
+
+    static func render(recording url: URL,
+                       tuning: Tuning = .fromPreferences(),
+                       onProgress: (@Sendable (Double) -> Void)? = nil) async throws -> URL {
         let clicks = try loadKeyframes(for: url)
         guard !clicks.isEmpty else { throw RenderError.noKeyframes }
 
@@ -45,7 +57,8 @@ enum ZoomRenderer {
         let duration = try await asset.load(.duration)
         let totalSeconds = duration.seconds
 
-        let samples = buildSamples(clicks: clicks, duration: totalSeconds, size: size)
+        let samples = buildSamples(clicks: clicks, duration: totalSeconds, size: size,
+                                   tuning: tuning)
 
         let videoComposition = AVMutableVideoComposition()
         videoComposition.renderSize = size
@@ -75,6 +88,14 @@ enum ZoomRenderer {
             throw RenderError.exportFailed
         }
         export.videoComposition = videoComposition
+        let progressTask = Task {
+            for await state in export.states(updateInterval: 0.5) {
+                if case .exporting(let progress) = state {
+                    onProgress?(progress.fractionCompleted)
+                }
+            }
+        }
+        defer { progressTask.cancel() }
         try await export.export(to: outURL, as: .mov)
 
         return outURL
@@ -86,7 +107,8 @@ enum ZoomRenderer {
 
     private static func buildSamples(clicks: [ClickLogger.Keyframe],
                                      duration: Double,
-                                     size: CGSize) -> [Sample] {
+                                     size: CGSize,
+                                     tuning: Tuning) -> [Sample] {
         let dt = 1.0 / sampleRate
         var samples: [Sample] = []
 
@@ -95,10 +117,10 @@ enum ZoomRenderer {
 
         var t = 0.0
         while t <= duration {
-            let (targetScale, targetFocus) = target(at: t, clicks: clicks)
-            curScale += (targetScale - curScale) * smoothing
-            curFocus.x += (targetFocus.x - curFocus.x) * smoothing
-            curFocus.y += (targetFocus.y - curFocus.y) * smoothing
+            let (targetScale, targetFocus) = target(at: t, clicks: clicks, tuning: tuning)
+            curScale += (targetScale - curScale) * tuning.smoothing
+            curFocus.x += (targetFocus.x - curFocus.x) * tuning.smoothing
+            curFocus.y += (targetFocus.y - curFocus.y) * tuning.smoothing
             samples.append(Sample(time: t, transform: transform(scale: curScale,
                                                                  focus: curFocus,
                                                                  size: size)))
@@ -112,7 +134,8 @@ enum ZoomRenderer {
     }
 
     private static func target(at t: Double,
-                               clicks: [ClickLogger.Keyframe]) -> (CGFloat, CGPoint) {
+                               clicks: [ClickLogger.Keyframe],
+                               tuning: Tuning) -> (CGFloat, CGPoint) {
         // Manual hotkey zoom (sustained) wins: hold the zoom from a "zin" until
         // the matching "zout", regardless of the click hold window.
         var manual: ClickLogger.Keyframe?
@@ -120,17 +143,17 @@ enum ZoomRenderer {
             manual = k
         }
         if let m = manual, m.kind == "zin" {
-            return (zoomScale, CGPoint(x: m.x, y: m.y))
+            return (tuning.scale, CGPoint(x: m.x, y: m.y))
         }
 
         // Otherwise, transient auto-zoom: most recent click still inside its window.
         var active: ClickLogger.Keyframe?
         for c in clicks where (c.kind == nil || c.kind == "click")
-            && c.time <= t && t <= c.time + holdWindow {
+            && c.time <= t && t <= c.time + tuning.hold {
             active = c
         }
         if let c = active {
-            return (zoomScale, CGPoint(x: c.x, y: c.y))
+            return (tuning.scale, CGPoint(x: c.x, y: c.y))
         }
         return (1.0, CGPoint(x: 0.5, y: 0.5))
     }
