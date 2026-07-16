@@ -58,6 +58,12 @@ import CoreGraphics
     let zero = StudioTimelineMath.blockFraction(start: 1, end: nil, hold: 1,
                                                 kind: .click, duration: 0)
     #expect(zero.x == 0 && zero.w == 0)
+    let edge = StudioTimelineMath.blockFraction(start: 99.99, end: nil, hold: 5,
+                                                kind: .click, duration: 100)
+    #expect(edge.x + edge.w <= 1.0, "floor must not push past track end")
+    let atEnd = StudioTimelineMath.blockFraction(start: 100, end: nil, hold: 5,
+                                                 kind: .click, duration: 100)
+    #expect(atEnd.x + atEnd.w <= 1.0)
 }
 
 @Test func rulerStepTargetsFewMarks() {

@@ -52,8 +52,10 @@ enum StudioTimelineMath {
         case .manual: e = min(end ?? duration, duration)
         }
         let x = s / duration
-        let w = min(max((e - s) / duration, 0.008), 1 - x)
-        return (x, max(w, 0.001))
+        let w = max(min(max((e - s) / duration, 0.008), max(1 - x, 0)), 0.001)
+        // The visibility floor wins over the track-end clamp: shift the block
+        // left instead of shrinking it, so x + w never exceeds 1.
+        return (min(x, 1 - w), w)
     }
 
     /// Ruler mark spacing (seconds) aiming for ~5–8 marks.
