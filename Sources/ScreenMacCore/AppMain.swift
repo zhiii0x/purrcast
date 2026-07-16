@@ -37,6 +37,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.registerRecordHotKey()
         })
 
+        // Debug hook: open the zoom editor for a recording on launch (UI inspection).
+        if let path = ProcessInfo.processInfo.environment["SCREENMAC_OPEN_ZOOM_EDITOR"] {
+            ZoomEditorWindowController.shared.show(recording: URL(fileURLWithPath: path))
+        }
+
         // Debug hook: open the settings window on launch (UI inspection).
         if ProcessInfo.processInfo.environment["SCREENMAC_OPEN_SETTINGS"] != nil {
             SettingsWindowController.shared.show()
