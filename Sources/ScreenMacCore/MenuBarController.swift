@@ -22,7 +22,8 @@ final class MenuBarController {
             recordWindow: { [weak self] in self?.pickWindowAndRecord() },
             recordRegion: { [weak self] in self?.pickRegionAndRecord() },
             openSettings: { [weak self] in
-                self?.panel.close()
+                guard let self else { return }
+                self.panel.close()
                 SettingsWindowController.shared.show()
             },
             quit: { NSApp.terminate(nil) }))
@@ -47,6 +48,10 @@ final class MenuBarController {
     }
 
     @objc private func statusButtonClicked() {
+        // While a start/stop transition is in flight (e.g. the TCC permission
+        // dialog is up), ignore clicks — the icon still looks idle and opening
+        // the panel would just swallow record actions in the busy guards.
+        guard !busy else { return }
         if engine.isRecording {
             stopRecording()
         } else {
@@ -73,10 +78,15 @@ final class MenuBarController {
     }
 
     private func startTimer() {
+        stopTimer()   // defensive: never orphan a previous timer
         updateElapsed()
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        // .common so the timer keeps ticking during event tracking (e.g. while
+        // the user drags a Settings slider).
+        let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.updateElapsed() }
         }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
     }
 
     private func stopTimer() {
@@ -128,6 +138,7 @@ final class MenuBarController {
     }
 
     private func pickWindowAndRecord() {
+        guard !busy else { return }
         panel.close()
         windowPicker.pick { [weak self] filter in
             guard let self, let filter else { return }
@@ -136,6 +147,7 @@ final class MenuBarController {
     }
 
     private func pickRegionAndRecord() {
+        guard !busy else { return }
         panel.close()
         regionSelector.begin { [weak self] rect in
             guard let self, let rect else { return }
