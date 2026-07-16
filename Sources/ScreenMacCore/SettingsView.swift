@@ -197,12 +197,15 @@ struct ShortcutRecorderField: NSViewRepresentable {
         override var intrinsicContentSize: NSSize { NSSize(width: 130, height: 24) }
 
         override func mouseDown(with event: NSEvent) {
+            // Take first-responder BEFORE posting begin: if another recorder
+            // field was capturing, its resign posts DidEnd (re-register) —
+            // our DidBegin must come after so the hotkey ends up suspended.
+            window?.makeFirstResponder(self)
             if !recording {
                 NotificationCenter.default.post(name: .shortcutCaptureDidBegin, object: self)
             }
             recording = true
             conflict = false
-            window?.makeFirstResponder(self)
             label.stringValue = "…"
             restyle()
         }
