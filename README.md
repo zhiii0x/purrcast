@@ -8,7 +8,7 @@ and the microphone with no BlackHole hack**.
 
 **v0.1 — working MVP**
 
-- ✅ Menu-bar app (no Dock icon), one-click Start/Stop
+- ✅ Menu-bar app (no Dock icon), CleanShot-style panel + global hotkey (⌥⌘R)
 - ✅ Screen capture up to 60 fps (HEVC)
 - ✅ Native **system audio** + **microphone** (separate tracks, editor-friendly)
 - ✅ **Capture source picker**: full screen · single window/app · dragged region
@@ -17,6 +17,7 @@ and the microphone with no BlackHole hack**.
 - ✅ **Manual zoom hotkey** (⌃⌥Z) — toggle a sustained zoom on the cursor mid-recording
 - ✅ Clean finalize on Quit (no more moov-less/corrupt files)
 - ✅ Stable code signature so permission grants survive rebuilds
+- ✅ Settings window — fps / audio / zoom tuning / shortcuts / save location / 中文-English UI
 - ⬜ Webcam overlay · live editor timeline · GIF export · cloud share
 
 ## Requirements
@@ -33,10 +34,13 @@ macOS 15+ (built/tested on macOS 26.1, Swift 6.2, Xcode 26). Apple Silicon.
 
 Look for the **⏺ record icon** in the menu bar.
 
-- **Left-click** the icon → start (full screen) / stop recording immediately
-- **Right-click** (or ctrl-click) → menu:
-  - **Record Full Screen** / **Record a Window / App…** / **Record a Region…**
-  - Apply Auto-Zoom, Open Recordings Folder, Quit
+- **Click** the icon → the main panel: pick Full Screen / Window / Region,
+  apply Auto-Zoom to the last recording, open Settings, or quit
+- **⌥⌘R** (configurable) → start / stop a full-screen recording from anywhere
+- While recording the icon turns red with an elapsed timer — click it to stop
+
+Settings (panel ▸ 設定…) cover frame rate, audio tracks, Auto-Zoom tuning,
+shortcuts, save location, and UI language (中文 / English / system).
 
 ### Capture sources
 
@@ -56,11 +60,11 @@ Two ways to drive zoom, both baked into the **`*-zoomed.mov`** at render time:
 
 ### Typical flow
 
-1. Left-click ⏺ (or pick a source from the right-click menu) → record.
+1. Press **⌥⌘R** (or click ⏺ and pick a source from the panel) → record.
    Click things; press **⌃⌥Z** to hold a zoom on something.
 2. Left-click the red ⏹ → stops and finalizes the `.mov` (in `~/Movies/ScreenMac/`).
-3. Right-click → **Apply Auto-Zoom to Last Recording** → produces `*-zoomed.mov`.
-   (A ~3-min 4K clip takes a few minutes to render.)
+3. Click ⏺ → **套用 Auto-Zoom / Apply Auto-Zoom** in the panel (progress shows inline)
+   → produces `*-zoomed.mov`. (A ~3-min 4K clip takes a few minutes to render.)
 
 > The **raw** recording never contains zoom — zoom is applied in step 3. Open the
 > `*-zoomed.mov` to see the effect.
@@ -103,9 +107,11 @@ open -n build/ScreenMac.app --args --check-permission --out /tmp/perm.txt && cat
 
 ## How it works
 
+All source files below live under `Sources/ScreenMacCore/`.
+
 | Piece | File | Notes |
 |-------|------|-------|
-| Menu-bar UI | `MenuBarController.swift` | `NSStatusItem`, Start/Stop, "Apply Auto-Zoom" |
+| Menu-bar UI | `MenuBarController.swift` | `NSStatusItem` + SwiftUI panel (`PanelController`/`PanelView`), settings window, global hotkey |
 | Capture + mux | `RecordingEngine.swift` | `SCStream` (screen + `.audio` + `.microphone`) → `AVAssetWriter` |
 | Click capture | `ClickLogger.swift` | Global `NSEvent` monitor → normalized keyframes |
 | Auto-zoom | `ZoomRenderer.swift` | `AVMutableVideoComposition` transform ramps, exp-smoothed easing |
@@ -115,7 +121,7 @@ produces a `*-zoomed.mov` beside the original.
 
 ### Zoom tuning
 
-Knobs live at the top of `ZoomRenderer.swift`:
+Knobs live in **Settings ▸ Zoom** (backed by `Preferences`; `ZoomRenderer.swift` reads them per render):
 
 - `zoomScale` (1.6×) — punch-in magnification
 - `holdWindow` (1.8 s) — how long a click stays zoomed
@@ -128,5 +134,4 @@ Knobs live at the top of `ZoomRenderer.swift`:
 2. **Webcam overlay** (`AVCaptureSession`) + background/padding presets
 3. **Audio mixdown** option (merge system + mic into one track) + noise reduction
 4. **Region / window capture** (`SCContentFilter` on a window or rect)
-5. **Global hotkey** to start/stop without opening the menu
-6. **Exports** — GIF, MP4 (H.264), and shareable links
+5. **Exports** — GIF, MP4 (H.264), and shareable links
