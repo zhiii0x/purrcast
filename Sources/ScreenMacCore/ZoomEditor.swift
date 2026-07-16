@@ -119,10 +119,21 @@ final class ZoomEditorModel: ObservableObject {
         return out
     }
 
+    /// Synchronously write the current segment edits to disk, bypassing the
+    /// debounce — render() calls this so the renderer (which re-reads the
+    /// sidecar file) never sees a stale, pre-edit state. The debounced sink
+    /// firing later with identical data is a harmless idempotent rewrite.
+    func flushPendingSave() {
+        save(segments)
+    }
+
     private func save(_ segs: [ZoomSegment]) {
         keyframes = Self.apply(segments: segs, to: keyframes)
-        if let data = try? JSONEncoder().encode(keyframes) {
-            try? data.write(to: sidecarURL)
+        do {
+            let data = try JSONEncoder().encode(keyframes)
+            try data.write(to: sidecarURL)
+        } catch {
+            NSLog("[ScreenMac] failed to save zoom sidecar: \(error)")
         }
     }
 
@@ -133,10 +144,11 @@ final class ZoomEditorModel: ObservableObject {
         gen.requestedTimeToleranceBefore = CMTime(seconds: 0.2, preferredTimescale: 600)
         gen.requestedTimeToleranceAfter = CMTime(seconds: 0.2, preferredTimescale: 600)
         let targets = segments.map { (id: $0.id, time: $0.start) }
-        Task {
+        Task { [weak self] in
             for t in targets {
                 let time = CMTime(seconds: max(0.05, t.time), preferredTimescale: 600)
                 if let cg = try? await gen.image(at: time).image {
+                    guard let self else { return }
                     self.thumbnails[t.id] = NSImage(cgImage: cg, size: .zero)
                 }
             }
@@ -145,20 +157,24 @@ final class ZoomEditorModel: ObservableObject {
 
     func render() {
         if case .rendering = renderState { return }
+        flushPendingSave()   // renderer re-reads the sidecar; debounced save may be pending
         renderState = .rendering(0)
-        Task {
+        let recording = recording
+        let onProgress: @Sendable (Double) -> Void = { [weak self] fraction in
+            Task { @MainActor in
+                guard let self, case .rendering = self.renderState else { return }
+                self.renderState = .rendering(fraction)
+            }
+        }
+        Task { [weak self] in
             do {
-                let out = try await ZoomRenderer.render(recording: recording) { fraction in
-                    Task { @MainActor in
-                        if case .rendering = self.renderState {
-                            self.renderState = .rendering(fraction)
-                        }
-                    }
-                }
+                let out = try await ZoomRenderer.render(recording: recording,
+                                                        onProgress: onProgress)
+                guard let self else { return }
                 self.renderState = .idle
                 NSWorkspace.shared.activateFileViewerSelecting([out])
             } catch {
-                self.renderState = .failed(error.localizedDescription)
+                self?.renderState = .failed(error.localizedDescription)
             }
         }
     }

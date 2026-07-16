@@ -93,6 +93,19 @@ private func click(_ t: Double, enabled: Bool? = nil, scale: Double? = nil,
     #expect(segs.count == 1 && segs[0].kind == .manual && segs[0].end == nil)
 }
 
+@Test func pairingDropsMalformedManualPairs() {
+    // Double zin: second is ignored; orphan zout with no pending zin: dropped.
+    let kfs = [
+        ClickLogger.Keyframe(time: 1.0, x: 0.5, y: 0.5, kind: "zin"),
+        ClickLogger.Keyframe(time: 2.0, x: 0.5, y: 0.5, kind: "zin"),
+        ClickLogger.Keyframe(time: 4.0, x: 0.5, y: 0.5, kind: "zout"),
+        ClickLogger.Keyframe(time: 6.0, x: 0.5, y: 0.5, kind: "zout"),
+    ]
+    let segs = ZoomEditorModel.pair(kfs, defaultScale: 1.6, defaultHold: 1.8)
+    #expect(segs.count == 1)
+    #expect(segs[0].kind == .manual && segs[0].start == 1.0 && segs[0].end == 4.0)
+}
+
 @Test func applyWritesSegmentEditsBack() {
     let kfs = [
         click(2.0),
@@ -107,4 +120,27 @@ private func click(_ t: Double, enabled: Bool? = nil, scale: Double? = nil,
     #expect(out[0].enabled == false && out[0].scale == 2.0)
     #expect(out[1].enabled == false)   // zin
     #expect(out[2].enabled == false)   // zout 跟隨 zin
+}
+
+@Test @MainActor func flushPendingSaveWritesSidecarImmediately() throws {
+    // Saves are debounced 300ms; render() must be able to force the pending
+    // edit onto disk synchronously so the renderer never reads a stale sidecar.
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ZoomEditorFlushTest-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let recording = dir.appendingPathComponent("rec.mov")
+    let sidecar = dir.appendingPathComponent("rec.zoom.json")
+    try JSONEncoder().encode([click(2.0)]).write(to: sidecar)
+
+    let model = ZoomEditorModel(recording: recording)
+    model.load()
+    try #require(model.segments.count == 1)
+    model.segments[0].enabled = false
+    model.flushPendingSave()   // no sleep — must hit disk synchronously
+
+    let saved = try JSONDecoder().decode([ClickLogger.Keyframe].self,
+                                         from: Data(contentsOf: sidecar))
+    #expect(saved[0].enabled == false)
 }
