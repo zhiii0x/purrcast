@@ -189,6 +189,10 @@ final class ZoomEditorWindowController {
     private var closeObserver: NSObjectProtocol?
 
     func show(recording: URL) {
+        // Swapping in a new model drops the outgoing one (cancelling its
+        // debounce timer) — flush so an edit made just before reopening for
+        // another recording isn't lost.
+        model?.flushPendingSave()
         let model = ZoomEditorModel(recording: recording)
         self.model = model
         model.load()
@@ -250,6 +254,7 @@ struct ZoomEditorView: View {
                 ProgressView(value: fraction).controlSize(.small)
                 Text("\(Int(fraction * 100))%")
                     .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                Spacer()
             case .failed(let message):
                 Text("\(L10n.t(.zoomFailed)): \(message)")
                     .font(.caption).foregroundStyle(.red).lineLimit(1)
@@ -333,8 +338,11 @@ private struct SegmentRow: View {
             GeometryReader { geo in
                 let w = geo.size.width / segment.scale
                 let h = geo.size.height / segment.scale
-                let cx = min(max(segment.focus.x * geo.size.width, w / 2), geo.size.width - w / 2)
-                let cy = min(max(segment.focus.y * geo.size.height, h / 2), geo.size.height - h / 2)
+                // Fixed-point zoom (matches ZoomRenderer.transform): the focus
+                // pixel keeps its own position, so the visible window's centre
+                // is focus·(1 − 1/scale) + frame/(2·scale) — NOT the focus.
+                let cx = segment.focus.x * geo.size.width * (1 - 1 / segment.scale) + w / 2
+                let cy = segment.focus.y * geo.size.height * (1 - 1 / segment.scale) + h / 2
                 RoundedRectangle(cornerRadius: 4)
                     .strokeBorder(.orange, lineWidth: 1.5)
                     .frame(width: w, height: h)
