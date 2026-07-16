@@ -1,7 +1,7 @@
 import AppKit
 
-/// The menu-bar face of the app (the CleanShot X-style toolbar). Owns the status
-/// item and drives the RecordingEngine.
+/// Status-bar face of the app. Idle: any click toggles the main panel.
+/// Recording: red icon + elapsed timer, any click stops immediately.
 @MainActor
 final class MenuBarController {
 
@@ -9,12 +9,27 @@ final class MenuBarController {
     private let engine = RecordingEngine()
     private let regionSelector = RegionSelector()
     private let windowPicker = WindowPicker()
+    private var panel: PanelController!
+    private var timer: Timer?
+    /// Cached at onStateChange(true) — never poll engine.recordingStartDate from
+    /// the timer; the engine clears it off-main when a stream dies.
+    private var recordingStartedAt: Date?
     private var busy = false
 
     init() {
+        panel = PanelController(actions: PanelActions(
+            recordFullScreen: { [weak self] in self?.beginRecording(.fullScreen) },
+            recordWindow: { [weak self] in self?.pickWindowAndRecord() },
+            recordRegion: { [weak self] in self?.pickRegionAndRecord() },
+            openSettings: { [weak self] in
+                self?.panel.close()
+                SettingsWindowController.shared.show()
+            },
+            quit: { NSApp.terminate(nil) }))
+
         configureButton(recording: false)
         engine.onStateChange = { [weak self] recording in
-            self?.configureButton(recording: recording)
+            self?.recordingStateChanged(recording)
         }
     }
 
@@ -22,88 +37,120 @@ final class MenuBarController {
 
     private func configureButton(recording: Bool) {
         guard let button = statusItem.button else { return }
-        let symbol = recording ? "stop.circle.fill" : "record.circle"
-        button.image = NSImage(systemSymbolName: symbol,
-                               accessibilityDescription: "ScreenMac")
-        button.image?.isTemplate = !recording
-        button.contentTintColor = recording ? .systemRed : nil
-        button.toolTip = recording
-            ? "ScreenMac — click to STOP recording  (right-click for menu)"
-            : "ScreenMac — click to start recording  (right-click for menu)"
-        // Left-click toggles recording directly; right-/ctrl-click opens the menu.
+        button.image = Icons.statusIcon(recording: recording)
+        button.imagePosition = recording ? .imageLeft : .imageOnly
+        if !recording { button.attributedTitle = NSAttributedString(string: "") }
+        button.toolTip = L10n.t(recording ? .statusTooltipRecording : .statusTooltipIdle)
         button.target = self
         button.action = #selector(statusButtonClicked)
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
     }
 
-    /// Left-click = start/stop immediately (what users expect). Right-click or
-    /// ctrl-click = the full menu (zoom, folder, quit).
     @objc private func statusButtonClicked() {
-        let event = NSApp.currentEvent
-        let wantsMenu = event?.type == .rightMouseUp
-            || (event?.modifierFlags.contains(.control) ?? false)
-        if wantsMenu {
-            showMenu()
+        if engine.isRecording {
+            stopRecording()
         } else {
-            toggleRecording()
+            panel.model.refresh(url: engine.outputURL)
+            panel.toggle(relativeTo: statusItem.button)
         }
     }
 
-    private func showMenu() {
-        // Attach the menu just for this click, then detach so the next left-click
-        // hits the action rather than reopening the menu.
-        statusItem.menu = makeMenu(recording: engine.isRecording)
-        statusItem.button?.performClick(nil)
-        statusItem.menu = nil
-    }
+    // MARK: - Recording state
 
-    private func makeMenu(recording: Bool) -> NSMenu {
-        let menu = NSMenu()
-
+    private func recordingStateChanged(_ recording: Bool) {
+        configureButton(recording: recording)
         if recording {
-            addItem(menu, "Stop Recording", #selector(toggleRecording), "r")
+            recordingStartedAt = engine.recordingStartDate ?? Date()
+            startTimer()
         } else {
-            addItem(menu, "Record Full Screen", #selector(recordFullScreen), "r")
-            addItem(menu, "Record a Window / App…", #selector(recordWindow), "w")
-            addItem(menu, "Record a Region…", #selector(recordRegion), "s")
+            recordingStartedAt = nil
+            stopTimer()
+            if Preferences.shared.showPanelAfterStop {
+                panel.model.refresh(url: engine.outputURL)
+                panel.show(relativeTo: statusItem.button)
+            }
         }
-
-        menu.addItem(.separator())
-
-        if let last = engine.outputURL, !recording {
-            let zoom = NSMenuItem(title: "Apply Auto-Zoom to Last Recording…",
-                                  action: #selector(applyZoom), keyEquivalent: "z")
-            zoom.target = self
-            zoom.representedObject = last
-            menu.addItem(zoom)
-        }
-
-        addItem(menu, "Open Recordings Folder", #selector(openFolder), "")
-
-        menu.addItem(.separator())
-        let quit = NSMenuItem(title: "Quit ScreenMac",
-                              action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        quit.target = nil   // route up the responder chain to NSApp
-        menu.addItem(quit)
-
-        return menu
     }
 
-    @discardableResult
-    private func addItem(_ menu: NSMenu, _ title: String,
-                         _ action: Selector, _ key: String) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
-        item.target = self
-        menu.addItem(item)
-        return item
+    private func startTimer() {
+        updateElapsed()
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.updateElapsed() }
+        }
     }
+
+    private func stopTimer() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func updateElapsed() {
+        guard let start = recordingStartedAt, let button = statusItem.button else { return }
+        let s = Int(Date().timeIntervalSince(start))
+        button.attributedTitle = NSAttributedString(
+            string: String(format: " %d:%02d", s / 60, s % 60),
+            attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
+                .foregroundColor: NSColor.systemRed,
+                .baselineOffset: 1
+            ])
+    }
+
+    // MARK: - Actions
+
+    /// Global-hotkey entry: start full-screen or stop, whichever applies.
+    func toggleRecording() {
+        if engine.isRecording {
+            stopRecording()
+        } else {
+            beginRecording(.fullScreen)
+        }
+    }
+
+    private func beginRecording(_ target: CaptureTarget) {
+        guard !busy, !engine.isRecording else { return }
+        panel.close()
+        busy = true
+        Task {
+            do { try await engine.start(target: target) }
+            catch { self.presentError(error) }
+            self.busy = false
+        }
+    }
+
+    private func stopRecording() {
+        guard !busy, engine.isRecording else { return }
+        busy = true
+        Task {
+            await engine.stop()
+            self.busy = false
+        }
+    }
+
+    private func pickWindowAndRecord() {
+        panel.close()
+        windowPicker.pick { [weak self] filter in
+            guard let self, let filter else { return }
+            self.beginRecording(.window(filter))
+        }
+    }
+
+    private func pickRegionAndRecord() {
+        panel.close()
+        regionSelector.begin { [weak self] rect in
+            guard let self, let rect else { return }
+            self.beginRecording(.region(rect))
+        }
+    }
+
+    // MARK: - Hooks (debug + lifecycle)
 
     /// Debug hook: lets the app auto-attempt a recording on launch so the
-    /// permission path can be diagnosed without a manual menu click.
+    /// permission path can be diagnosed without a manual click.
     func triggerStartForDebug() { toggleRecording() }
 
     /// Debug hook: start a region recording with a fixed rect (AppKit points).
-    func debugStartRegion(_ rect: CGRect) { startRecording(.region(rect)) }
+    func debugStartRegion(_ rect: CGRect) { beginRecording(.region(rect)) }
 
     var isRecording: Bool { engine.isRecording }
 
@@ -117,64 +164,12 @@ final class MenuBarController {
         }
     }
 
-    // MARK: - Actions
-
-    /// Left-click behavior: stop if recording, otherwise quick full-screen record.
-    @objc private func toggleRecording() {
-        if engine.isRecording {
-            guard !busy else { return }
-            busy = true
-            Task { await engine.stop(); self.busy = false }
-        } else {
-            startRecording(.fullScreen)
-        }
-    }
-
-    private func startRecording(_ target: CaptureTarget) {
-        guard !busy, !engine.isRecording else { return }
-        busy = true
-        Task {
-            do { try await engine.start(target: target) }
-            catch { self.presentError(error) }
-            self.busy = false
-        }
-    }
-
-    @objc private func recordFullScreen() { startRecording(.fullScreen) }
-
-    @objc private func recordWindow() {
-        windowPicker.pick { [weak self] filter in
-            guard let self, let filter else { return }
-            self.startRecording(.window(filter))
-        }
-    }
-
-    @objc private func recordRegion() {
-        regionSelector.begin { [weak self] rect in
-            guard let self, let rect else { return }
-            self.startRecording(.region(rect))
-        }
-    }
-
-    @objc private func openFolder() {
-        let dir = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("ScreenMac", isDirectory: true)
-        if let dir { NSWorkspace.shared.open(dir) }
-    }
-
-    @objc private func applyZoom(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
-        Task {
-            do {
-                let out = try await ZoomRenderer.render(recording: url)
-                NSWorkspace.shared.activateFileViewerSelecting([out])
-            } catch {
-                self.presentError(error)
-            }
-        }
-    }
-
     private func presentError(_ error: Error) {
+        // Accessory apps' modal alerts are invisible unless the app is activated
+        // first — and an unseen runModal blocks the main thread forever. Log
+        // before showing so the failure is diagnosable either way.
+        NSLog("[ScreenMac] error: \(error.localizedDescription)")
+        NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "ScreenMac"
         alert.informativeText = error.localizedDescription
