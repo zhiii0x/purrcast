@@ -35,11 +35,18 @@ enum ZoomRenderer {
         var hold: Double
         var smoothing: CGFloat
 
+        /// Clamp raw values into safe ranges: a scale <= 0 collapses the frame to
+        /// a point, and smoothing outside (0, 1] freezes or oscillates the zoom.
+        static func clamped(scale: Double, hold: Double, smoothing: Double) -> Tuning {
+            Tuning(scale: max(1.0, CGFloat(scale)),
+                   hold: max(0, hold),
+                   smoothing: min(max(CGFloat(smoothing), 0.01), 1.0))
+        }
+
         static func fromPreferences() -> Tuning {
             let p = Preferences.shared
-            return Tuning(scale: CGFloat(p.zoomScale),
-                          hold: p.zoomHold,
-                          smoothing: CGFloat(p.zoomSmoothing))
+            // Clamp: Preferences setters don't validate stored values.
+            return clamped(scale: p.zoomScale, hold: p.zoomHold, smoothing: p.zoomSmoothing)
         }
     }
 
@@ -95,6 +102,7 @@ enum ZoomRenderer {
                 }
             }
         }
+        // Defensive no-op on the happy path (states() ends at a terminal state); only matters if export(to:as:) throws early.
         defer { progressTask.cancel() }
         try await export.export(to: outURL, as: .mov)
 

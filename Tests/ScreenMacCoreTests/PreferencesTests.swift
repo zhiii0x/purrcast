@@ -52,6 +52,13 @@ import Carbon.HIToolbox
     #expect(p.zoomScale == 1.6 && p.zoomHold == 1.8 && p.zoomSmoothing == 0.16)
 }
 
+@Test func zoomTuningClamps() {
+    let t = ZoomRenderer.Tuning.clamped(scale: -2, hold: -1, smoothing: 5)
+    #expect(t.scale == 1.0 && t.hold == 0 && t.smoothing == 1.0)
+    let pass = ZoomRenderer.Tuning.clamped(scale: 1.6, hold: 1.8, smoothing: 0.16)
+    #expect(pass.scale == 1.6 && pass.hold == 1.8 && pass.smoothing == 0.16)
+}
+
 @Test func hotKeyComboDisplay() {
     #expect(HotKeyCombo.defaultRecord.display == "⌥⌘R")
     #expect(HotKeyCombo.defaultManualZoom.display == "⌃⌥Z")
