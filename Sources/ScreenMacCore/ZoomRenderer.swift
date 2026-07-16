@@ -111,9 +111,9 @@ enum ZoomRenderer {
 
     // MARK: - Motion timeline
 
-    private struct Sample { let time: Double; let transform: CGAffineTransform }
+    struct Sample { let time: Double; let transform: CGAffineTransform }
 
-    private static func buildSamples(clicks: [ClickLogger.Keyframe],
+    static func buildSamples(clicks: [ClickLogger.Keyframe],
                                      duration: Double,
                                      size: CGSize,
                                      tuning: Tuning) -> [Sample] {
@@ -141,27 +141,29 @@ enum ZoomRenderer {
         return samples
     }
 
-    private static func target(at t: Double,
-                               clicks: [ClickLogger.Keyframe],
-                               tuning: Tuning) -> (CGFloat, CGPoint) {
+    static func target(at t: Double,
+                       clicks: [ClickLogger.Keyframe],
+                       tuning: Tuning) -> (CGFloat, CGPoint) {
+        let active = clicks.filter { $0.isEnabled }
+
         // Manual hotkey zoom (sustained) wins: hold the zoom from a "zin" until
         // the matching "zout", regardless of the click hold window.
         var manual: ClickLogger.Keyframe?
-        for k in clicks where (k.kind == "zin" || k.kind == "zout") && k.time <= t {
+        for k in active where (k.kind == "zin" || k.kind == "zout") && k.time <= t {
             manual = k
         }
         if let m = manual, m.kind == "zin" {
-            return (tuning.scale, CGPoint(x: m.x, y: m.y))
+            return (CGFloat(m.scale ?? Double(tuning.scale)), CGPoint(x: m.x, y: m.y))
         }
 
         // Otherwise, transient auto-zoom: most recent click still inside its window.
-        var active: ClickLogger.Keyframe?
-        for c in clicks where (c.kind == nil || c.kind == "click")
-            && c.time <= t && t <= c.time + tuning.hold {
-            active = c
+        var activeClick: ClickLogger.Keyframe?
+        for c in active where (c.kind == nil || c.kind == "click")
+            && c.time <= t && t <= c.time + (c.hold ?? tuning.hold) {
+            activeClick = c
         }
-        if let c = active {
-            return (tuning.scale, CGPoint(x: c.x, y: c.y))
+        if let c = activeClick {
+            return (CGFloat(c.scale ?? Double(tuning.scale)), CGPoint(x: c.x, y: c.y))
         }
         return (1.0, CGPoint(x: 0.5, y: 0.5))
     }
