@@ -73,7 +73,11 @@ final class PanelModel: ObservableObject {
             do {
                 let out = try await ZoomRenderer.render(recording: renderURL) { fraction in
                     Task { @MainActor in
-                        if self.recent?.url == renderURL { self.zoomState = .rendering(fraction) }
+                        // Also require .rendering: a late tick must not resurrect
+                        // stale progress over .idle/.failed (soft-locks Apply Zoom).
+                        if self.recent?.url == renderURL, case .rendering = self.zoomState {
+                            self.zoomState = .rendering(fraction)
+                        }
                     }
                 }
                 if self.recent?.url == renderURL { self.zoomState = .idle }
