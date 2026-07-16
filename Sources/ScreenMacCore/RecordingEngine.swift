@@ -2,7 +2,6 @@ import ScreenCaptureKit
 import AVFoundation
 import CoreMedia
 import CoreGraphics
-import Carbon.HIToolbox
 import AppKit
 
 /// Captures the main display + system audio + microphone through ScreenCaptureKit
@@ -57,6 +56,9 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
     private(set) var isRecording = false
     private(set) var outputURL: URL?
 
+    /// Wall-clock time recording started — drives the status-bar elapsed timer.
+    private(set) var recordingStartDate: Date?
+
     /// Timeline of click positions (seconds from recording start + normalized point)
     /// used later to drive automatic zoom.
     private let clickLogger = ClickLogger()
@@ -88,16 +90,17 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         if let sourceRect { config.sourceRect = sourceRect }
         config.showsCursor = true
         config.pixelFormat = kCVPixelFormatType_32BGRA
-        config.minimumFrameInterval = CMTime(value: 1, timescale: 60) // 60 fps ceiling
+        let prefs = Preferences.shared
+        config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(prefs.fps))
         config.queueDepth = 6
 
         // System audio (macOS 13+)
-        config.capturesAudio = true
+        config.capturesAudio = prefs.captureSystemAudio
         config.sampleRate = 48_000
         config.channelCount = 2
 
         // Microphone (macOS 15+) — no BlackHole needed.
-        config.captureMicrophone = true
+        config.captureMicrophone = prefs.captureMicrophone
         // config.microphoneCaptureDeviceID = nil  // default input device
 
         let url = Self.makeOutputURL()
@@ -116,14 +119,16 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
 
         clickLogger.start()
 
-        // ⌃⌥Z during recording: toggle a sustained manual zoom on the cursor.
-        zoomHotKey = HotKey(keyCode: UInt32(kVK_ANSI_Z),
-                            modifiers: UInt32(controlKey | optionKey)) { [weak self] in
+        // Manual-zoom hotkey during recording (default ⌃⌥Z, user-configurable).
+        let zoomCombo = prefs.manualZoomHotKey
+        zoomHotKey = HotKey(keyCode: zoomCombo.keyCode,
+                            modifiers: zoomCombo.carbonModifiers) { [weak self] in
             self?.clickLogger.toggleManualZoom()
         }
-        debugLog("zoom hotkey (Ctrl+Opt+Z) registered: \(zoomHotKey != nil)")
+        debugLog("zoom hotkey (\(zoomCombo.display)) registered: \(zoomHotKey != nil)")
 
         isRecording = true
+        recordingStartDate = Date()
         await MainActor.run { self.onStateChange?(true) }
     }
 
@@ -175,6 +180,7 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
     func stop() async {
         guard isRecording else { return }
         isRecording = false
+        recordingStartDate = nil
         zoomHotKey = nil   // unregister the manual-zoom hotkey
 
         try? await stream?.stopCapture()
@@ -328,9 +334,7 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     static func makeOutputURL() -> URL {
-        let dir = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let folder = dir.appendingPathComponent("ScreenMac", isDirectory: true)
+        let folder = Preferences.shared.resolvedSaveDirectory
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let stamp = Self.timestamp()
         return folder.appendingPathComponent("Recording-\(stamp).mov")
