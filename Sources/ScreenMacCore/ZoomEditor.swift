@@ -30,8 +30,10 @@ final class ZoomEditorModel: ObservableObject {
 
     let recording: URL
     @Published var segments: [ZoomSegment] = []
-    @Published var thumbnails: [Int: NSImage] = [:]
     @Published var renderState: RenderState = .idle
+    @Published var duration: Double = 0
+    @Published var selectedSegmentID: Int?
+    @Published var currentTime: Double = 0
 
     private var keyframes: [ClickLogger.Keyframe] = []
     private var cancellables: Set<AnyCancellable> = []
@@ -47,6 +49,12 @@ final class ZoomEditorModel: ObservableObject {
 
     var sidecarURL: URL {
         recording.deletingPathExtension().appendingPathExtension("zoom.json")
+    }
+
+    /// Live-preview data source: the sidecar keyframes with all CURRENT
+    /// (possibly not-yet-debounced-saved) segment edits applied.
+    var effectiveKeyframes: [ClickLogger.Keyframe] {
+        Self.apply(segments: segments, to: keyframes)
     }
 
     func load() {
@@ -74,7 +82,11 @@ final class ZoomEditorModel: ObservableObject {
             .sink { [weak self] segs in self?.save(segs) }
             .store(in: &cancellables)
 
-        loadThumbnails()
+        Task { [weak self] in
+            guard let self else { return }
+            let d = (try? await AVURLAsset(url: recording).load(.duration).seconds) ?? 0
+            self.duration = d.isFinite ? d : 0
+        }
     }
 
     /// Pure pairing: clicks become one segment each; zin opens a manual
@@ -157,24 +169,6 @@ final class ZoomEditorModel: ObservableObject {
         }
     }
 
-    private func loadThumbnails() {
-        let gen = AVAssetImageGenerator(asset: AVURLAsset(url: recording))
-        gen.appliesPreferredTrackTransform = true
-        gen.maximumSize = CGSize(width: 320, height: 180)
-        gen.requestedTimeToleranceBefore = CMTime(seconds: 0.2, preferredTimescale: 600)
-        gen.requestedTimeToleranceAfter = CMTime(seconds: 0.2, preferredTimescale: 600)
-        let targets = segments.map { (id: $0.id, time: $0.start) }
-        Task { [weak self] in
-            for t in targets {
-                guard let self else { return }
-                let time = CMTime(seconds: max(0.05, t.time), preferredTimescale: 600)
-                if let cg = try? await gen.image(at: time).image {
-                    self.thumbnails[t.id] = NSImage(cgImage: cg, size: .zero)
-                }
-            }
-        }
-    }
-
     func render() {
         if case .rendering = renderState { return }
         flushPendingSave()   // renderer re-reads the sidecar; debounced save may be pending
@@ -253,7 +247,7 @@ struct ZoomEditorView: View {
                     VStack(spacing: 8) {
                         ForEach($model.segments) { $seg in
                             SegmentRow(segment: $seg,
-                                       thumbnail: model.thumbnails[seg.id])
+                                       thumbnail: nil)
                         }
                     }
                     .padding(14)

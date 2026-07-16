@@ -165,3 +165,20 @@ private func click(_ t: Double, enabled: Bool? = nil, scale: Double? = nil,
     let after = try String(contentsOf: sidecar, encoding: .utf8)
     #expect(after == original)
 }
+
+@Test @MainActor func effectiveKeyframesReflectUnsavedEdits() throws {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ze-eff-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let mov = dir.appendingPathComponent("r.mov")
+    let sidecar = dir.appendingPathComponent("r.zoom.json")
+    try Data(#"[{"time":1.0,"x":0.5,"y":0.5,"kind":"click"}]"#.utf8).write(to: sidecar)
+    let model = ZoomEditorModel(recording: mov)
+    model.load()
+    model.segments[0].enabled = false
+    model.segments[0].scale = 2.2
+    // 立即(不等 debounce)反映在 effectiveKeyframes — 即時預覽的資料源。
+    #expect(model.effectiveKeyframes[0].enabled == false)
+    #expect(model.effectiveKeyframes[0].scale == 2.2)
+}
