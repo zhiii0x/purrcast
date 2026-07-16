@@ -32,6 +32,7 @@ enum L10n {
         case zoomScaleLabel, zoomHoldLabel, zoomSmoothingLabel, resetDefaults
         case shortcutRecord, shortcutManualZoom, shortcutFieldHint, shortcutConflict
         case settingsTitle
+        case aboutApp
     }
 
     /// Translate using the current preference (formats args if given).
@@ -125,6 +126,7 @@ enum L10n {
         case .shortcutFieldHint: return "點擊欄位後按新組合鍵即可更換"
         case .shortcutConflict: return "已被占用"
         case .settingsTitle: return "ScreenMac 設定"
+        case .aboutApp: return "關於 ScreenMac"
         }
     }
 
@@ -167,6 +169,7 @@ enum L10n {
         case .shortcutFieldHint: return "Click a field, then press the new key combo"
         case .shortcutConflict: return "In use"
         case .settingsTitle: return "ScreenMac Settings"
+        case .aboutApp: return "About ScreenMac"
         }
     }
 }

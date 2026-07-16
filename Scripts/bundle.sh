@@ -47,7 +47,6 @@ cat > "${APP}/Contents/Info.plist" <<PLIST
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
     <key>CFBundleVersion</key>           <string>${VERSION}</string>
     <key>LSMinimumSystemVersion</key>    <string>15.0</string>
-    <key>LSUIElement</key>               <true/>
     <key>CFBundleIconFile</key>          <string>AppIcon</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>ScreenMac records your microphone alongside the screen.</string>

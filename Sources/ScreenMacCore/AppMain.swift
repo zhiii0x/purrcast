@@ -2,7 +2,8 @@ import AppKit
 import CoreGraphics
 import Combine
 
-// Menu-bar-only app: no Dock icon, no main window.
+// Menu-bar app with a Dock presence while running (no main window; the Dock
+// icon and status item both surface the panel).
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBar: MenuBarController?
     private var recordHotKey: HotKey?
@@ -74,6 +75,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 
+    /// Dock-icon click: surface the main panel (the app has no main window).
+    func applicationShouldHandleReopen(_ sender: NSApplication,
+                                       hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { menuBar?.openPanelFromDock() }
+        return true
+    }
+
     // Finalize any in-progress recording before quitting so we never leave a
     // moov-less (unplayable) .mov behind.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -128,7 +136,32 @@ public enum AppMain {
         let d = AppDelegate()
         delegate = d
         app.delegate = d
-        app.setActivationPolicy(.accessory)   // status-bar accessory, no Dock presence
+        app.setActivationPolicy(.regular)   // Dock icon visible while running
+        app.mainMenu = makeMainMenu()
         app.run()
+    }
+
+    /// Minimal main menu so standard shortcuts (⌘Q) work while the app is
+    /// active — a .regular app without one leaves users unable to quit from
+    /// the keyboard.
+    private static func makeMainMenu() -> NSMenu {
+        let main = NSMenu()
+        let appItem = NSMenuItem()
+        main.addItem(appItem)
+        let appMenu = NSMenu()
+        appItem.submenu = appMenu
+
+        let about = NSMenuItem(title: L10n.t(.aboutApp),
+                               action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
+                               keyEquivalent: "")
+        about.target = NSApp
+        appMenu.addItem(about)
+        appMenu.addItem(.separator())
+        let quit = NSMenuItem(title: L10n.t(.quit),
+                              action: #selector(NSApplication.terminate(_:)),
+                              keyEquivalent: "q")
+        quit.target = NSApp
+        appMenu.addItem(quit)
+        return main
     }
 }

@@ -47,6 +47,13 @@ final class MenuBarController {
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
     }
 
+    /// Dock-icon click / reopen: surface the panel like an idle status click.
+    func openPanelFromDock() {
+        guard !busy, !engine.isRecording else { return }
+        panel.model.refresh(url: engine.outputURL)
+        panel.show(relativeTo: statusItem.button)
+    }
+
     @objc private func statusButtonClicked() {
         // While a start/stop transition is in flight (e.g. the TCC permission
         // dialog is up), ignore clicks — the icon still looks idle and opening
