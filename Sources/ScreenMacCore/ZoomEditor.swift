@@ -266,7 +266,12 @@ struct ZoomEditorView: View {
             inspectorBar
         }
         .frame(minWidth: 720, minHeight: 540)
-        .onReceive(model.$segments) { _ in engine.refreshPaused() }
+        // @Published emits during willSet, so a synchronous refresh would read
+        // the PRE-edit segments via effectiveKeyframes. The main-queue hop
+        // delivers after didSet completes, so the paused preview sees the edit.
+        .onReceive(model.$segments.receive(on: DispatchQueue.main)) { _ in
+            engine.refreshPaused()
+        }
         .onDisappear { engine.shutdown() }
     }
 
