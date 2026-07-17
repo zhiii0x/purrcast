@@ -167,11 +167,12 @@ struct SettingsView: View {
                     .toggleStyle(.checkbox).font(.system(size: 11))
             }
             Divider().frame(width: 260)
-            HStack(spacing: 44) {
+            HStack(spacing: 32) {
                 aboutLink("GitHub", systemImage: "chevron.left.forwardslash.chevron.right",
                           url: "https://github.com/zhiii0x/purrcast")
                 aboutLink("X", systemImage: "at", url: "https://x.com/zhiii0x")
                 aboutLink("nono.today", systemImage: "globe", url: "https://nono.today")
+                aboutLink("Coffee", systemImage: "cup.and.saucer", url: "https://buymeacoffee.com/nono.today")
             }
             Spacer(minLength: 0)
         }
