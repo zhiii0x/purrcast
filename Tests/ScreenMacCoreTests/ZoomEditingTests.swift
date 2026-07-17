@@ -1,5 +1,7 @@
 import Testing
 import Foundation
+import AVFoundation
+import ImageIO
 @testable import ScreenMacCore
 
 @Test func keyframeDecodesLegacySidecar() throws {
@@ -189,4 +191,69 @@ private func click(_ t: Double, enabled: Bool? = nil, scale: Double? = nil,
     #expect(ZoomRenderer.outputURL(for: rec, format: .mp4).lastPathComponent == "Recording-X-zoomed.mp4")
     #expect(ZoomRenderer.outputURL(for: rec, format: .gif).lastPathComponent == "Recording-X-zoomed.gif")
     #expect(ZoomRenderer.outputURL(for: rec, format: .gif).deletingLastPathComponent().path == "/tmp/dir")
+}
+
+@Test func gifDurationLimitErrorExists() {
+    #expect(ZoomRenderer.RenderError.gifTooLong.errorDescription?.contains("60") == true)
+}
+
+/// Generates a tiny synthetic recording (1s, 320x180, solid frames) with one
+/// click keyframe, then renders GIF and MP4 through the real pipeline.
+@Test @MainActor func exportPipelineProducesGIFAndMP4() async throws {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ze-export-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let mov = dir.appendingPathComponent("r.mov")
+
+    // Synthetic 1s @ 10fps H.264 clip.
+    let writer = try AVAssetWriter(outputURL: mov, fileType: .mov)
+    let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+        AVVideoCodecKey: AVVideoCodecType.h264,
+        AVVideoWidthKey: 320, AVVideoHeightKey: 180,
+    ])
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input,
+        sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String:
+                                      kCVPixelFormatType_32BGRA])
+    writer.add(input)
+    writer.startWriting()
+    writer.startSession(atSourceTime: .zero)
+    for i in 0..<10 {
+        while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 5_000_000) }
+        var pb: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 320, 180, kCVPixelFormatType_32BGRA, nil, &pb)
+        if let pb {
+            CVPixelBufferLockBaseAddress(pb, [])
+            memset(CVPixelBufferGetBaseAddress(pb), i % 2 == 0 ? 200 : 60,
+                   CVPixelBufferGetDataSize(pb))
+            CVPixelBufferUnlockBaseAddress(pb, [])
+            adaptor.append(pb, withPresentationTime: CMTime(value: CMTimeValue(i), timescale: 10))
+        }
+    }
+    input.markAsFinished()
+    await writer.finishWriting()
+    #expect(writer.status == .completed)
+
+    // One click keyframe so the render has material.
+    let sidecar = dir.appendingPathComponent("r.zoom.json")
+    try Data(#"[{"time":0.3,"x":0.5,"y":0.5,"kind":"click","hold":0.5}]"#.utf8).write(to: sidecar)
+    let tuning = ZoomRenderer.Tuning(scale: 1.6, hold: 1.8, smoothing: 0.16)
+
+    // GIF: signature + multi-frame + width cap. Apple's ImageIO stamps the
+    // GIF87a version header even for animated GIFs (loop/delay extensions are
+    // still written), so accept either signature.
+    let gif = try await ZoomRenderer.render(recording: mov, tuning: tuning, format: .gif)
+    let gifData = try Data(contentsOf: gif)
+    let gifSig = String(data: gifData.prefix(6), encoding: .ascii)
+    #expect(gifData.count > 6 && (gifSig == "GIF89a" || gifSig == "GIF87a"))
+    let src = CGImageSourceCreateWithURL(gif as CFURL, nil)
+    #expect(src != nil && CGImageSourceGetCount(src!) >= 10)
+    if let src, let first = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+        #expect(first.width <= 800)
+    }
+
+    // MP4: readable with a video track.
+    let mp4 = try await ZoomRenderer.render(recording: mov, tuning: tuning, format: .mp4)
+    let tracks = try await AVURLAsset(url: mp4).loadTracks(withMediaType: .video)
+    #expect(!tracks.isEmpty)
 }

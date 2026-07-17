@@ -17,11 +17,13 @@ enum ZoomRenderer {
         case noVideoTrack
         case noKeyframes
         case exportFailed
+        case gifTooLong
         var errorDescription: String? {
             switch self {
             case .noVideoTrack: return "The recording has no video track."
             case .noKeyframes:  return "No click keyframes were found for this recording — nothing to zoom."
             case .exportFailed: return "The zoom export failed."
+            case .gifTooLong:   return "GIF export is limited to recordings up to 60 seconds."
             }
         }
     }
@@ -113,6 +115,9 @@ enum ZoomRenderer {
                                     preset: AVAssetExportPresetHighestQuality,
                                     outURL: outURL, fileType: .mp4, onProgress: onProgress)
         case .gif:
+            // CGImageDestination buffers every frame in memory until finalize —
+            // long clips would balloon to multi-GB, so refuse honestly.
+            guard totalSeconds <= gifMaxDuration else { throw RenderError.gifTooLong }
             try await writeGIF(asset: asset, composition: videoComposition, duration: totalSeconds,
                                to: outURL, onProgress: onProgress)
         }
@@ -224,6 +229,8 @@ enum ZoomRenderer {
     /// composition as the video exports.
     private static let gifFPS = 12.0
     private static let gifMaxWidth: CGFloat = 800
+    /// Hard cap: frames are held in memory until finalize, so long clips are refused.
+    private static let gifMaxDuration: Double = 60
 
     private static func writeGIF(asset: AVURLAsset,
                                  composition: AVMutableVideoComposition,

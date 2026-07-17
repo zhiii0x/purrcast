@@ -357,6 +357,8 @@ struct ZoomEditorView: View {
             .pickerStyle(.menu)
             .labelsHidden()
             .fixedSize()
+            .disabled({ if case .rendering = model.renderState { return true }
+                        return false }())
             Button(L10n.t(.renderButton)) { model.render(format: exportFormat) }
                 .keyboardShortcut(.defaultAction)
                 .disabled({ if case .rendering = model.renderState { return true }
