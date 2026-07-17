@@ -58,7 +58,7 @@ struct SettingsView: View {
             shortcutsTab.tabItem { Text(L10n.t(.tabShortcuts)) }
             aboutTab.tabItem { Text(L10n.t(.tabAbout)) }
         }
-        .frame(width: 480, height: 300)
+        .frame(width: 480, height: 260)
     }
 
     // MARK: - Tabs
