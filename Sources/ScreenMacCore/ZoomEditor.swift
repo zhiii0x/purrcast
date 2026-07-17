@@ -398,7 +398,37 @@ struct TimelineView: View {
 
                 if model.duration > 0 {
                     ruler(width: width)
-                    ForEach(model.segments) { seg in
+
+                    // Click lane: merged activity band (the renderer treats
+                    // overlapping holds as one continuous zoom) + one dot per click.
+                    let clicks = model.segments.filter { $0.kind == .click }
+                    let bandIntervals = StudioTimelineMath.mergedIntervals(
+                        clicks.filter(\.enabled).map {
+                            (start: $0.start, end: min($0.start + $0.hold, model.duration))
+                        })
+                    ForEach(Array(bandIntervals.enumerated()), id: \.offset) { _, iv in
+                        let x0 = iv.start / model.duration, x1 = iv.end / model.duration
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color.blue.opacity(0.28))
+                            .frame(width: max(3, (x1 - x0) * width), height: 10)
+                            .offset(x: x0 * width, y: laneY(.click) + 4)
+                    }
+                    ForEach(clicks) { seg in
+                        let dotX = min(max(seg.start / model.duration * width, 6), width - 6)
+                        Circle()
+                            .fill(seg.enabled ? Color.blue : Color.white.opacity(0.25))
+                            .frame(width: 12, height: 12)
+                            .overlay {
+                                if model.selectedSegmentID == seg.id {
+                                    Circle().strokeBorder(.orange, lineWidth: 2)
+                                        .frame(width: 16, height: 16)
+                                }
+                            }
+                            .offset(x: dotX - 6, y: laneY(.click) + 3)
+                    }
+
+                    // Manual lane: unchanged bordered blocks (width reacts live to hold/end edits).
+                    ForEach(model.segments.filter { $0.kind == .manual }) { seg in
                         let f = StudioTimelineMath.blockFraction(
                             start: seg.start, end: seg.end, hold: seg.hold,
                             kind: seg.kind, duration: model.duration)
@@ -448,22 +478,40 @@ struct TimelineView: View {
     private func handleTap(at point: CGPoint, width: CGFloat) {
         guard model.duration > 0, width > 0 else { return }
         let time = Double(point.x / width) * model.duration
-        // Hit-test blocks (topmost = last in sorted order wins on overlap),
-        // using the SAME pixel-floor geometry the blocks are drawn with.
-        // A block is hittable only within ITS lane band; taps outside both
-        // bands (including between lanes) fall through to seek.
-        for seg in model.segments.reversed() {
-            let f = StudioTimelineMath.blockFraction(
-                start: seg.start, end: seg.end, hold: seg.hold,
-                kind: seg.kind, duration: model.duration)
-            let blockW = max(6, f.w * width)
-            let blockX = min(f.x * width, width - blockW)
-            let y = laneY(seg.kind)
-            if point.x >= blockX && point.x <= blockX + blockW
-                && point.y >= y && point.y <= y + laneHeight {
-                model.selectedSegmentID = seg.id
-                onSeek(seg.start)
+        let clickTop = laneY(.click)
+        if point.y >= clickTop && point.y <= clickTop + laneHeight {
+            // Click lane: the band is a merged union, not a per-click hit
+            // target, so hit-test the DOTS — nearest one within 10pt wins.
+            var best: (seg: ZoomSegment, dist: CGFloat)?
+            for seg in model.segments where seg.kind == .click {
+                let dotX = min(max(seg.start / model.duration * width, 6), width - 6)
+                let dist = abs(point.x - dotX)
+                if dist <= 10, best == nil || dist < best!.dist {
+                    best = (seg, dist)
+                }
+            }
+            if let best {
+                model.selectedSegmentID = best.seg.id
+                onSeek(best.seg.start)
                 return
+            }
+        } else {
+            // Manual lane: same block hit-test as before (topmost = last in
+            // sorted order wins on overlap), using the pixel-floor geometry
+            // the blocks are drawn with.
+            for seg in model.segments.reversed() where seg.kind == .manual {
+                let f = StudioTimelineMath.blockFraction(
+                    start: seg.start, end: seg.end, hold: seg.hold,
+                    kind: seg.kind, duration: model.duration)
+                let blockW = max(6, f.w * width)
+                let blockX = min(f.x * width, width - blockW)
+                let y = laneY(seg.kind)
+                if point.x >= blockX && point.x <= blockX + blockW
+                    && point.y >= y && point.y <= y + laneHeight {
+                    model.selectedSegmentID = seg.id
+                    onSeek(seg.start)
+                    return
+                }
             }
         }
         onSeek(time)
