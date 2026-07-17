@@ -169,7 +169,7 @@ final class ZoomEditorModel: ObservableObject {
         }
     }
 
-    func render() {
+    func render(format: ZoomRenderer.ExportFormat = .mov) {
         if case .rendering = renderState { return }
         flushPendingSave()   // renderer re-reads the sidecar; debounced save may be pending
         renderState = .rendering(0)
@@ -183,6 +183,7 @@ final class ZoomEditorModel: ObservableObject {
         Task { [weak self] in
             do {
                 let out = try await ZoomRenderer.render(recording: recording,
+                                                        format: format,
                                                         onProgress: onProgress)
                 guard let self else { return }
                 self.renderState = .idle
@@ -243,6 +244,7 @@ final class ZoomEditorWindowController {
 struct ZoomEditorView: View {
     @ObservedObject var model: ZoomEditorModel
     @StateObject private var engine: PreviewEngine
+    @State private var exportFormat: ZoomRenderer.ExportFormat = .mov
 
     init(model: ZoomEditorModel) {
         self.model = model
@@ -347,7 +349,15 @@ struct ZoomEditorView: View {
                 Text("\(L10n.t(.zoomFailed)): \(message)")
                     .font(.caption).foregroundStyle(.red).lineLimit(1)
             }
-            Button(L10n.t(.renderButton)) { model.render() }
+            Picker("", selection: $exportFormat) {
+                ForEach(ZoomRenderer.ExportFormat.allCases, id: \.self) { f in
+                    Text(f.rawValue.uppercased()).tag(f)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+            Button(L10n.t(.renderButton)) { model.render(format: exportFormat) }
                 .keyboardShortcut(.defaultAction)
                 .disabled({ if case .rendering = model.renderState { return true }
                             return model.segments.isEmpty }())
