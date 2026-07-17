@@ -108,6 +108,10 @@ build/Purrcast.app/Contents/MacOS/Purrcast --zoom ~/Movies/Purrcast/Recording-XX
 open -n build/Purrcast.app --args --check-permission --out /tmp/perm.txt && cat /tmp/perm.txt
 ```
 
+> Note: on first launch after the rename, the default recordings folder
+> `~/Movies/ScreenMac` is moved to `~/Movies/Purrcast` — update any scripts that
+> reference pre-rename absolute paths.
+
 ## How it works
 
 All source files below live under `Sources/PurrcastCore/`.

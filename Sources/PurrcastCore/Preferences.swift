@@ -137,23 +137,29 @@ final class Preferences: ObservableObject {
         return movies.appendingPathComponent("Purrcast", isDirectory: true)
     }
 
+    /// Copy known settings keys from a legacy domain when absent in the target.
+    static func copyLegacyDefaults(from legacy: UserDefaults, to target: UserDefaults) {
+        let keys = ["fps", "captureSystemAudio", "captureMicrophone",
+                    "zoomScale", "zoomHold", "zoomSmoothing",
+                    "recordHotKey", "manualZoomHotKey", "language",
+                    "saveDirectory", "showPanelAfterStop", "countdownBeforeRecording"]
+        for key in keys where target.object(forKey: key) == nil {
+            if let value = legacy.object(forKey: key) { target.set(value, forKey: key) }
+        }
+    }
+
     /// One-time migration from the pre-rename identity (tw.legacy.screenmac):
     /// copies settings into the new standard domain and moves the default
     /// recordings folder. Must run before Preferences.shared is first touched.
+    /// Both steps are idempotent, so the completion marker is only set at the
+    /// end — a crash mid-migration retries on the next launch.
     static func migrateLegacyIfNeeded() {
         let std = UserDefaults.standard
         let marker = "purrcastMigrated"
         guard !std.bool(forKey: marker) else { return }
-        std.set(true, forKey: marker)
 
         if let legacy = UserDefaults(suiteName: "tw.legacy.screenmac") {
-            let keys = ["fps", "captureSystemAudio", "captureMicrophone",
-                        "zoomScale", "zoomHold", "zoomSmoothing",
-                        "recordHotKey", "manualZoomHotKey", "language",
-                        "saveDirectory", "showPanelAfterStop", "countdownBeforeRecording"]
-            for key in keys where std.object(forKey: key) == nil {
-                if let value = legacy.object(forKey: key) { std.set(value, forKey: key) }
-            }
+            copyLegacyDefaults(from: legacy, to: std)
         }
 
         // Move the default recordings folder (only when the user never chose
@@ -164,9 +170,15 @@ final class Preferences: ObservableObject {
             let old = movies.appendingPathComponent("ScreenMac", isDirectory: true)
             let new = movies.appendingPathComponent("Purrcast", isDirectory: true)
             if fm.fileExists(atPath: old.path), !fm.fileExists(atPath: new.path) {
-                try? fm.moveItem(at: old, to: new)
+                do {
+                    try fm.moveItem(at: old, to: new)
+                } catch {
+                    NSLog("[Purrcast] failed to migrate recordings folder: \(error)")
+                }
             }
         }
+
+        std.set(true, forKey: marker)
     }
 
     func resetZoomDefaults() {
