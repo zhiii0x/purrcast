@@ -2,6 +2,8 @@ import AVFoundation
 import CoreMedia
 import CoreGraphics
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 /// Post-processes a recording into an auto-zoomed version by punching in on the
 /// click positions logged during capture — Cap's signature effect.
@@ -50,8 +52,21 @@ enum ZoomRenderer {
         }
     }
 
+    enum ExportFormat: String, CaseIterable {
+        case mov, mp4, gif
+    }
+
+    /// "-zoomed" sibling of the recording with the format's extension.
+    static func outputURL(for recording: URL, format: ExportFormat) -> URL {
+        recording.deletingPathExtension()
+            .deletingLastPathComponent()
+            .appendingPathComponent(recording.deletingPathExtension().lastPathComponent
+                                    + "-zoomed." + format.rawValue)
+    }
+
     static func render(recording url: URL,
                        tuning: Tuning = .fromPreferences(),
+                       format: ExportFormat = .mov,
                        onProgress: (@Sendable (Double) -> Void)? = nil) async throws -> URL {
         let clicks = try loadKeyframes(for: url)
         guard !clicks.isEmpty else { throw RenderError.noKeyframes }
@@ -85,16 +100,38 @@ enum ZoomRenderer {
         instruction.layerInstructions = [layer]
         videoComposition.instructions = [instruction]
 
-        let outURL = url.deletingPathExtension()
-            .deletingLastPathComponent()
-            .appendingPathComponent(url.deletingPathExtension().lastPathComponent + "-zoomed.mov")
+        let outURL = outputURL(for: url, format: format)
         try? FileManager.default.removeItem(at: outURL)
 
-        guard let export = AVAssetExportSession(
-            asset: asset, presetName: AVAssetExportPresetHEVCHighestQuality) else {
+        switch format {
+        case .mov:
+            try await exportSession(asset: asset, composition: videoComposition,
+                                    preset: AVAssetExportPresetHEVCHighestQuality,
+                                    outURL: outURL, fileType: .mov, onProgress: onProgress)
+        case .mp4:
+            try await exportSession(asset: asset, composition: videoComposition,
+                                    preset: AVAssetExportPresetHighestQuality,
+                                    outURL: outURL, fileType: .mp4, onProgress: onProgress)
+        case .gif:
+            try await writeGIF(asset: asset, composition: videoComposition, duration: totalSeconds,
+                               to: outURL, onProgress: onProgress)
+        }
+
+        return outURL
+    }
+
+    /// Shared export-session plumbing for the `.mov`/`.mp4` branches: build the
+    /// session, forward progress, and write to `outURL`.
+    private static func exportSession(asset: AVURLAsset,
+                                      composition: AVMutableVideoComposition,
+                                      preset: String,
+                                      outURL: URL,
+                                      fileType: AVFileType,
+                                      onProgress: (@Sendable (Double) -> Void)?) async throws {
+        guard let export = AVAssetExportSession(asset: asset, presetName: preset) else {
             throw RenderError.exportFailed
         }
-        export.videoComposition = videoComposition
+        export.videoComposition = composition
         let progressTask = Task {
             for await state in export.states(updateInterval: 0.5) {
                 if case .exporting(let progress) = state {
@@ -104,9 +141,7 @@ enum ZoomRenderer {
         }
         // Defensive no-op on the happy path (states() ends at a terminal state); only matters if export(to:as:) throws early.
         defer { progressTask.cancel() }
-        try await export.export(to: outURL, as: .mov)
-
-        return outURL
+        try await export.export(to: outURL, as: fileType)
     }
 
     // MARK: - Motion timeline
@@ -181,6 +216,45 @@ enum ZoomRenderer {
         let py = flipY ? (size.height - pyTop) : pyTop
         return CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
                                  tx: (1 - scale) * px, ty: (1 - scale) * py)
+    }
+
+    // MARK: - GIF export
+
+    /// 12fps looping GIF, max 800px wide, rendered through the same zoom
+    /// composition as the video exports.
+    private static let gifFPS = 12.0
+    private static let gifMaxWidth: CGFloat = 800
+
+    private static func writeGIF(asset: AVURLAsset,
+                                 composition: AVMutableVideoComposition,
+                                 duration: Double,
+                                 to outURL: URL,
+                                 onProgress: (@Sendable (Double) -> Void)?) async throws {
+        let gen = AVAssetImageGenerator(asset: asset)
+        gen.videoComposition = composition
+        gen.appliesPreferredTrackTransform = true
+        gen.maximumSize = CGSize(width: gifMaxWidth, height: 0)
+        gen.requestedTimeToleranceBefore = .zero
+        gen.requestedTimeToleranceAfter = .zero
+
+        let frameCount = max(1, Int(duration * gifFPS))
+        guard let dest = CGImageDestinationCreateWithURL(outURL as CFURL,
+                                                         UTType.gif.identifier as CFString,
+                                                         frameCount, nil) else {
+            throw RenderError.exportFailed
+        }
+        let gifProps = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary
+        CGImageDestinationSetProperties(dest, gifProps)
+        let frameProps = [kCGImagePropertyGIFDictionary:
+                            [kCGImagePropertyGIFDelayTime: 1.0 / gifFPS]] as CFDictionary
+
+        for i in 0..<frameCount {
+            let t = CMTime(seconds: Double(i) / gifFPS, preferredTimescale: 600)
+            let cg = try await gen.image(at: t).image
+            CGImageDestinationAddImage(dest, cg, frameProps)
+            onProgress?(Double(i + 1) / Double(frameCount))
+        }
+        guard CGImageDestinationFinalize(dest) else { throw RenderError.exportFailed }
     }
 
     // MARK: - Sidecar

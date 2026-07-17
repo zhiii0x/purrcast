@@ -182,3 +182,11 @@ private func click(_ t: Double, enabled: Bool? = nil, scale: Double? = nil,
     #expect(model.effectiveKeyframes[0].enabled == false)
     #expect(model.effectiveKeyframes[0].scale == 2.2)
 }
+
+@Test func exportOutputURLNaming() {
+    let rec = URL(fileURLWithPath: "/tmp/dir/Recording-X.mov")
+    #expect(ZoomRenderer.outputURL(for: rec, format: .mov).lastPathComponent == "Recording-X-zoomed.mov")
+    #expect(ZoomRenderer.outputURL(for: rec, format: .mp4).lastPathComponent == "Recording-X-zoomed.mp4")
+    #expect(ZoomRenderer.outputURL(for: rec, format: .gif).lastPathComponent == "Recording-X-zoomed.gif")
+    #expect(ZoomRenderer.outputURL(for: rec, format: .gif).deletingLastPathComponent().path == "/tmp/dir")
+}
