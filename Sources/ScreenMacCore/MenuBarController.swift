@@ -54,6 +54,7 @@ final class MenuBarController {
 
     /// Dock-icon click / reopen: surface the panel like an idle status click.
     func openPanelFromDock() {
+        if countdown.isActive { countdown.cancelWithCallback(); return }
         guard !busy, !engine.isRecording else { return }
         panel.model.refresh(url: engine.outputURL)
         panel.show(relativeTo: statusItem.button)
@@ -161,7 +162,7 @@ final class MenuBarController {
     }
 
     private func pickWindowAndRecord() {
-        guard !busy else { return }
+        guard !busy, !countdown.isActive else { return }
         panel.close()
         windowPicker.pick { [weak self] filter in
             guard let self, let filter else { return }
@@ -170,7 +171,7 @@ final class MenuBarController {
     }
 
     private func pickRegionAndRecord() {
-        guard !busy else { return }
+        guard !busy, !countdown.isActive else { return }
         panel.close()
         regionSelector.begin { [weak self] rect in
             guard let self, let rect else { return }

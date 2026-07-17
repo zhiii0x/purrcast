@@ -12,6 +12,9 @@ final class CountdownController: ObservableObject {
     private var keyMonitor: Any?
     private var onFinish: (() -> Void)?
     private var onCancel: (() -> Void)?
+    /// Bumped on every begin()/teardown() so a pending tick Task from a
+    /// cancelled timer can't decrement a newer countdown.
+    private var generation = 0
 
     var isActive: Bool { panel != nil }
 
@@ -19,10 +22,12 @@ final class CountdownController: ObservableObject {
                onFinish: @escaping () -> Void,
                onCancel: @escaping () -> Void = {}) {
         teardown()   // defensive
+        guard let screen = NSScreen.main else { onFinish(); return }
         self.onFinish = onFinish
         self.onCancel = onCancel
         count = seconds
-        guard let screen = NSScreen.main else { onFinish(); return }
+        generation += 1
+        let gen = generation
 
         let size = NSSize(width: 220, height: 220)
         let origin = NSPoint(x: screen.frame.midX - size.width / 2,
@@ -46,7 +51,7 @@ final class CountdownController: ObservableObject {
             return e
         }
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.step() }
+            Task { @MainActor in self?.step(ifGeneration: gen) }
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -59,7 +64,8 @@ final class CountdownController: ObservableObject {
         cb?()
     }
 
-    private func step() {
+    private func step(ifGeneration gen: Int) {
+        guard gen == generation else { return }
         count -= 1
         if count <= 0 {
             let finish = onFinish
@@ -69,6 +75,7 @@ final class CountdownController: ObservableObject {
     }
 
     private func teardown() {
+        generation += 1   // invalidate any pending tick Tasks
         timer?.invalidate(); timer = nil
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
