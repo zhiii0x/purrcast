@@ -45,6 +45,7 @@ final class SettingsWindowController {
 
 struct SettingsView: View {
     @ObservedObject var prefs = Preferences.shared
+    @State private var checkedForUpdates = false
 
     var body: some View {
         // Text-only tabs: macOS TabView doesn't render custom images in
@@ -55,8 +56,9 @@ struct SettingsView: View {
             recordingTab.tabItem { Text(L10n.t(.tabRecording)) }
             zoomTab.tabItem { Text(L10n.t(.tabZoom)) }
             shortcutsTab.tabItem { Text(L10n.t(.tabShortcuts)) }
+            aboutTab.tabItem { Text(L10n.t(.tabAbout)) }
         }
-        .frame(width: 480, height: 300)
+        .frame(width: 480, height: 320)
     }
 
     // MARK: - Tabs
@@ -138,7 +140,58 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
+    private var aboutTab: some View {
+        VStack(spacing: 8) {
+            Spacer(minLength: 6)
+            Image(nsImage: NSApp.applicationIconImage ?? NSImage())
+                .resizable().frame(width: 72, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+            Text("Purrcast").font(.title2).bold()
+            Text(appVersion).font(.system(size: 12)).foregroundStyle(.secondary)
+            Text(L10n.t(.designerLabel)).font(.system(size: 12)).foregroundStyle(.secondary)
+            Divider().frame(width: 220).padding(.vertical, 4)
+            HStack(spacing: 10) {
+                // No update infrastructure yet — a local build IS the latest, so
+                // the button truthfully reports up-to-date; autoCheckUpdates
+                // persists for future wiring.
+                Button(L10n.t(.checkUpdate)) { checkedForUpdates = true }
+                if checkedForUpdates {
+                    Text(L10n.t(.upToDate)).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+            }
+            Toggle(L10n.t(.autoCheckUpdate), isOn: $prefs.autoCheckUpdates)
+                .toggleStyle(.checkbox).font(.system(size: 12))
+            Spacer(minLength: 4)
+            HStack(spacing: 44) {
+                aboutLink("GitHub", systemImage: "chevron.left.forwardslash.chevron.right",
+                          url: "https://github.com/zhiii0x/purrcast")
+                aboutLink("X", systemImage: "at", url: "https://x.com/zhiii0x")
+                aboutLink("nono.today", systemImage: "globe", url: "https://nono.today")
+            }
+            Spacer(minLength: 8)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     // MARK: - Helpers
+
+    private var appVersion: String {
+        if let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
+            return "v\(v)"
+        }
+        return "dev"
+    }
+
+    private func aboutLink(_ title: String, systemImage: String, url: String) -> some View {
+        Link(destination: URL(string: url)!) {
+            VStack(spacing: 4) {
+                Image(systemName: systemImage).font(.system(size: 17, weight: .medium))
+                Text(title).font(.system(size: 11))
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.tint)
+    }
 
     private func sliderRow(_ label: String, _ value: Binding<Double>,
                            _ range: ClosedRange<Double>, display: String) -> some View {

@@ -24,7 +24,8 @@ enum L10n {
         case zoomRendering, zoomFailed, retry
         case settings, quit
         case statusTooltipIdle, statusTooltipRecording
-        case tabGeneral, tabRecording, tabZoom, tabShortcuts
+        case tabGeneral, tabRecording, tabZoom, tabShortcuts, tabAbout
+        case designerLabel, checkUpdate, upToDate, autoCheckUpdate
         case languageLabel, langSystem, langZh, langEn
         case saveLocation, choose
         case showPanelAfterStop
@@ -111,6 +112,11 @@ enum L10n {
         case .tabRecording: return "錄影"
         case .tabZoom: return "Zoom"
         case .tabShortcuts: return "快捷鍵"
+        case .tabAbout: return "關於"
+        case .designerLabel: return "設計者 zhiii0x"
+        case .checkUpdate: return "檢查更新"
+        case .upToDate: return "已是最新版"
+        case .autoCheckUpdate: return "自動檢查更新"
         case .languageLabel: return "語言"
         case .langSystem: return "跟隨系統"
         case .langZh: return "中文"
@@ -164,6 +170,11 @@ enum L10n {
         case .tabRecording: return "Recording"
         case .tabZoom: return "Zoom"
         case .tabShortcuts: return "Shortcuts"
+        case .tabAbout: return "About"
+        case .designerLabel: return "Designed by zhiii0x"
+        case .checkUpdate: return "Check for Updates"
+        case .upToDate: return "Up to date"
+        case .autoCheckUpdate: return "Check for updates automatically"
         case .languageLabel: return "Language"
         case .langSystem: return "System"
         case .langZh: return "中文"
