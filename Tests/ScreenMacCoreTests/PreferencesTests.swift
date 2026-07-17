@@ -18,6 +18,7 @@ import Carbon.HIToolbox
     #expect(p.language == .system)
     #expect(p.showPanelAfterStop)
     #expect(p.resolvedSaveDirectory.path.hasSuffix("Movies/ScreenMac"))
+    #expect(p.countdownBeforeRecording)
 }
 
 @Test func preferencesRoundTrip() {
@@ -32,6 +33,7 @@ import Carbon.HIToolbox
     p1.showPanelAfterStop = false
     p1.recordHotKey = HotKeyCombo(keyCode: UInt32(kVK_ANSI_S),
                                   carbonModifiers: UInt32(cmdKey | shiftKey))
+    p1.countdownBeforeRecording = false
     let p2 = Preferences(defaults: UserDefaults(suiteName: name)!)
     #expect(p2.fps == 30)
     #expect(!p2.captureMicrophone)
@@ -41,6 +43,7 @@ import Carbon.HIToolbox
     #expect(p2.resolvedSaveDirectory.path == "/tmp/caps")
     #expect(!p2.showPanelAfterStop)
     #expect(p2.recordHotKey.keyCode == UInt32(kVK_ANSI_S))
+    #expect(!p2.countdownBeforeRecording)
 }
 
 @Test func resetZoomDefaults() {

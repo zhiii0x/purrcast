@@ -93,6 +93,7 @@ final class Preferences: ObservableObject {
         static let language = "language"
         static let saveDirectory = "saveDirectory"
         static let showPanelAfterStop = "showPanelAfterStop"
+        static let countdown = "countdownBeforeRecording"
     }
 
     @Published var fps: Int { didSet { defaults.set(fps, forKey: K.fps) } }
@@ -106,6 +107,7 @@ final class Preferences: ObservableObject {
     @Published var language: AppLanguage { didSet { defaults.set(language.rawValue, forKey: K.language) } }
     @Published var saveDirectoryPath: String? { didSet { defaults.set(saveDirectoryPath, forKey: K.saveDirectory) } }
     @Published var showPanelAfterStop: Bool { didSet { defaults.set(showPanelAfterStop, forKey: K.showPanelAfterStop) } }
+    @Published var countdownBeforeRecording: Bool { didSet { defaults.set(countdownBeforeRecording, forKey: K.countdown) } }
 
     /// Prefer `Preferences.shared` in production code; this initializer exists so
     /// tests can inject an isolated `UserDefaults` suite.
@@ -122,6 +124,7 @@ final class Preferences: ObservableObject {
         language = AppLanguage(rawValue: defaults.string(forKey: K.language) ?? "") ?? .system
         saveDirectoryPath = defaults.string(forKey: K.saveDirectory)
         showPanelAfterStop = defaults.object(forKey: K.showPanelAfterStop) as? Bool ?? true
+        countdownBeforeRecording = defaults.object(forKey: K.countdown) as? Bool ?? true
     }
 
     /// Effective output folder — defaults to ~/Movies/ScreenMac.
