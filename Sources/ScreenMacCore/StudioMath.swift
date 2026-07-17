@@ -64,4 +64,22 @@ enum StudioTimelineMath {
         for c in candidates where duration / c <= 8 { return c }
         return 600
     }
+
+    /// Union of possibly-overlapping time intervals: sorted, coalesced
+    /// (touching intervals merge), degenerate (end <= start) dropped.
+    static func mergedIntervals(_ intervals: [(start: Double, end: Double)])
+        -> [(start: Double, end: Double)] {
+        let sorted = intervals.filter { $0.end > $0.start }
+            .sorted { $0.start < $1.start }
+        var out: [(start: Double, end: Double)] = []
+        for iv in sorted {
+            if var last = out.last, iv.start <= last.end {
+                last.end = max(last.end, iv.end)
+                out[out.count - 1] = last
+            } else {
+                out.append(iv)
+            }
+        }
+        return out
+    }
 }

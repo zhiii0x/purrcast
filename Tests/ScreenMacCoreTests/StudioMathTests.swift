@@ -71,3 +71,23 @@ import CoreGraphics
     #expect(StudioTimelineMath.rulerStep(duration: 64) == 10)
     #expect(StudioTimelineMath.rulerStep(duration: 600) == 120)
 }
+
+@Test func mergedIntervalsCoalescesOverlaps() {
+    let merged = StudioTimelineMath.mergedIntervals([
+        (start: 1.0, end: 3.0), (start: 2.0, end: 4.5), (start: 6.0, end: 7.0),
+    ])
+    #expect(merged.count == 2)
+    #expect(merged[0].start == 1.0 && merged[0].end == 4.5)
+    #expect(merged[1].start == 6.0 && merged[1].end == 7.0)
+}
+
+@Test func mergedIntervalsHandlesUnsortedAdjacentAndDegenerate() {
+    let merged = StudioTimelineMath.mergedIntervals([
+        (start: 5.0, end: 5.0),          // degenerate — dropped
+        (start: 4.0, end: 6.0),
+        (start: 1.0, end: 4.0),          // adjacent to previous → merges
+    ])
+    #expect(merged.count == 1)
+    #expect(merged[0].start == 1.0 && merged[0].end == 6.0)
+    #expect(StudioTimelineMath.mergedIntervals([]).isEmpty)
+}
