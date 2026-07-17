@@ -32,9 +32,10 @@
 Click the menu-bar cat, pick **Full Screen**, **Window**, or a dragged **Region**, and
 record. Every click you make while recording is logged as a keyframe; apply
 **Auto-Zoom** afterward and each one becomes a smooth punch-in on the rendered
-copy — the original stays untouched. Prefer a sustained zoom instead? Hold
-**`⌃⌥Z`** mid-recording. Everything — capture, zoom render, exports — runs
-**natively with ScreenCaptureKit**, entirely on your Mac.
+copy — the original stays untouched. Prefer a sustained zoom instead? Tap
+**`⌃⌥Z`** mid-recording to zoom in on your cursor, tap again to zoom back out.
+Everything — capture, zoom render, exports — runs **natively with
+ScreenCaptureKit**, entirely on your Mac.
 
 <p align="center"><sub>Formerly <strong>ScreenMac</strong> — renamed to Purrcast (bundle id <code>nono.today.purrcast</code>).
 Existing <code>~/Movies/ScreenMac</code> recordings move to <code>~/Movies/Purrcast</code> automatically on first launch.</sub></p>
@@ -49,13 +50,15 @@ Existing <code>~/Movies/ScreenMac</code> recordings move to <code>~/Movies/Purrc
 
 > Tip: the global hotkey defaults to **`⌥⌘R`** but is fully configurable in Settings ▸ Shortcuts, alongside the manual-zoom hotkey (default **`⌃⌥Z`**).
 
+**Docs:** [Quickstart guide](docs/quickstart.md) · [User Manual](docs/manual.md)
+
 Release DMGs built via `Scripts/package.sh` with a Developer ID identity and a notary profile are signed and notarized, so Gatekeeper doesn't complain.
 
 ---
 
 ## Why Purrcast
 
-- **Auto-zoom, the signature move.** Every click during recording becomes a smooth punch-in — baked in when you render, never touching the raw file. For a longer, deliberate zoom instead, hold **`⌃⌥Z`** to zoom into the cursor and stay there.
+- **Auto-zoom, the signature move.** Every click during recording becomes a smooth punch-in — baked in when you render, never touching the raw file. For a longer, deliberate zoom instead, tap **`⌃⌥Z`** to zoom into the cursor and stay there; tap again to zoom back out.
 - **Zoom Studio.** A live-zoom preview player with a timeline — click dots plus a merged activity band and manual zoom blocks — with per-segment enable/scale/hold editing, then render with a progress bar.
 - **Full Screen, Window, or Region.** Pick a source from the menu-bar panel; your most recent recording shows up right there with Auto-Zoom / Edit / Finder actions.
 - **A global hotkey (`⌥⌘R`, configurable)**, an optional 3-2-1 countdown, and a live recording timer right in the menu bar.
@@ -200,7 +203,7 @@ open -n build/Purrcast.app --args --check-permission --out /tmp/perm.txt && cat 
   <img src="Assets/states.png" width="640" alt="像素貓咪：閒置、以及拿著攝影機錄影中並顯示紅色計時">
 </p>
 
-點選選單列的貓咪圖示，選擇**全螢幕**、**視窗**或拖曳出的**區域**，開始錄影。錄影過程中的每一次點擊都會被記錄成關鍵影格；事後套用**自動變焦（Auto-Zoom）**，每個點擊就會在算圖後的版本上變成平滑的推近特效——原始檔案完全不受影響。想要更長、更刻意的變焦？錄影中按住 **`⌃⌥Z`** 即可。從擷取、變焦算圖到匯出，全都用 **ScreenCaptureKit** 原生執行，完全在你的 Mac 上完成。
+點選選單列的貓咪圖示，選擇**全螢幕**、**視窗**或拖曳出的**區域**，開始錄影。錄影過程中的每一次點擊都會被記錄成關鍵影格；事後套用**自動變焦（Auto-Zoom）**，每個點擊就會在算圖後的版本上變成平滑的推近特效——原始檔案完全不受影響。想要更長、更刻意的變焦？錄影中按一下 **`⌃⌥Z`** 推近游標，再按一下拉遠。從擷取、變焦算圖到匯出，全都用 **ScreenCaptureKit** 原生執行，完全在你的 Mac 上完成。
 
 <p align="center"><sub>前身是 <strong>ScreenMac</strong>——已更名為 Purrcast（bundle id <code>nono.today.purrcast</code>）。
 首次啟動時，既有的 <code>~/Movies/ScreenMac</code> 錄影會自動搬移到 <code>~/Movies/Purrcast</code>。</sub></p>
@@ -215,13 +218,15 @@ open -n build/Purrcast.app --args --check-permission --out /tmp/perm.txt && cat 
 
 > 小技巧：全域熱鍵預設為 **`⌥⌘R`**，可在設定 ▸ 快捷鍵中自訂，手動變焦熱鍵（預設 **`⌃⌥Z`**）也一樣可調整。
 
+**文件：**[快速上手](docs/quickstart.md) · [使用手冊](docs/manual.md)
+
 透過 `Scripts/package.sh` 搭配 Developer ID 身分與公證設定檔打包出的正式版 DMG，會經過簽章與公證，Gatekeeper 不會跳警告。
 
 ---
 
 ## 為什麼用 Purrcast
 
-- **自動變焦，招牌功能。** 錄影中的每一次點擊都會變成平滑的推近特效——在你按下算圖時才烘進畫面，完全不動到原始檔案。想要更長、更刻意的變焦，按住 **`⌃⌥Z`** 讓畫面推近游標並停留。
+- **自動變焦，招牌功能。** 錄影中的每一次點擊都會變成平滑的推近特效——在你按下算圖時才烘進畫面，完全不動到原始檔案。想要更長、更刻意的變焦，按一下 **`⌃⌥Z`** 讓畫面推近游標並停留，再按一下拉遠。
 - **Zoom Studio（變焦工作室）。** 即時變焦預覽播放器搭配時間軸——點擊圓點加上合併的活動區段、手動變焦區塊——可逐段開關/調整倍率/調整停留時間，再帶著進度條算圖輸出。
 - **全螢幕、視窗或區域。** 從選單列面板選擇來源；最近一次錄影就顯示在那裡，附上自動變焦／編輯／在 Finder 顯示等操作。
 - **全域熱鍵（`⌥⌘R`，可自訂）**、可選擇開啟的 3-2-1 倒數計時，以及選單列上即時顯示的錄影計時器。
