@@ -93,6 +93,7 @@ struct SettingsView: View {
             .pickerStyle(.segmented)
             Toggle(L10n.t(.systemAudio), isOn: $prefs.captureSystemAudio)
             Toggle(L10n.t(.microphone), isOn: $prefs.captureMicrophone)
+            Toggle(L10n.t(.countdownToggle), isOn: $prefs.countdownBeforeRecording)
         }
         .formStyle(.grouped)
     }

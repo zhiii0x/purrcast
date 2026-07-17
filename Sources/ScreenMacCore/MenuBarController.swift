@@ -9,6 +9,7 @@ final class MenuBarController {
     private let engine = RecordingEngine()
     private let regionSelector = RegionSelector()
     private let windowPicker = WindowPicker()
+    private let countdown = CountdownController()
     private var panel: PanelController!
     private var timer: Timer?
     /// Cached at onStateChange(true) — never poll engine.recordingStartDate from
@@ -59,6 +60,7 @@ final class MenuBarController {
     }
 
     @objc private func statusButtonClicked() {
+        if countdown.isActive { countdown.cancelWithCallback(); return }
         // While a start/stop transition is in flight (e.g. the TCC permission
         // dialog is up), ignore clicks — the icon still looks idle and opening
         // the panel would just swallow record actions in the busy guards.
@@ -121,6 +123,7 @@ final class MenuBarController {
 
     /// Global-hotkey entry: start full-screen or stop, whichever applies.
     func toggleRecording() {
+        if countdown.isActive { countdown.cancelWithCallback(); return }
         if engine.isRecording {
             stopRecording()
         } else {
@@ -128,9 +131,18 @@ final class MenuBarController {
         }
     }
 
-    private func beginRecording(_ target: CaptureTarget) {
-        guard !busy, !engine.isRecording else { return }
+    private func beginRecording(_ target: CaptureTarget, useCountdown: Bool = true) {
+        guard !busy, !engine.isRecording, !countdown.isActive else { return }
         panel.close()
+        if useCountdown && Preferences.shared.countdownBeforeRecording {
+            countdown.begin(onFinish: { [weak self] in self?.startEngine(target) })
+        } else {
+            startEngine(target)
+        }
+    }
+
+    private func startEngine(_ target: CaptureTarget) {
+        guard !busy, !engine.isRecording else { return }
         busy = true
         Task {
             do { try await engine.start(target: target) }
@@ -170,10 +182,10 @@ final class MenuBarController {
 
     /// Debug hook: lets the app auto-attempt a recording on launch so the
     /// permission path can be diagnosed without a manual click.
-    func triggerStartForDebug() { toggleRecording() }
+    func triggerStartForDebug() { beginRecording(.fullScreen, useCountdown: false) }
 
     /// Debug hook: start a region recording with a fixed rect (AppKit points).
-    func debugStartRegion(_ rect: CGRect) { beginRecording(.region(rect)) }
+    func debugStartRegion(_ rect: CGRect) { beginRecording(.region(rect), useCountdown: false) }
 
     var isRecording: Bool { engine.isRecording }
 
