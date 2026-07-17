@@ -408,14 +408,20 @@ struct TimelineView: View {
                         let blockX = min(f.x * width, width - blockW)
                         RoundedRectangle(cornerRadius: 5)
                             .fill(blockColor(seg))
+                            // Base border on every block so adjacent same-lane
+                            // blocks show a seam instead of merging.
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 5)
+                                    .strokeBorder(Color.black.opacity(0.35), lineWidth: 1)
+                            }
                             .overlay {
                                 if model.selectedSegmentID == seg.id {
                                     RoundedRectangle(cornerRadius: 5)
                                         .strokeBorder(.orange, lineWidth: 2)
                                 }
                             }
-                            .frame(width: blockW, height: 28)
-                            .offset(x: blockX, y: 22)
+                            .frame(width: blockW, height: laneHeight)
+                            .offset(x: blockX, y: laneY(seg.kind))
                     }
                     // Playhead
                     Rectangle().fill(.red)
@@ -430,18 +436,31 @@ struct TimelineView: View {
         }
     }
 
+    /// Vertical origin of a segment's lane: clicks in the top lane, manual
+    /// segments in the bottom lane. Single source of truth for BOTH the
+    /// drawing offset and the hit-test so they can't drift.
+    private func laneY(_ kind: ZoomSegment.Kind) -> CGFloat {
+        kind == .click ? 20 : 42
+    }
+
+    private let laneHeight: CGFloat = 18
+
     private func handleTap(at point: CGPoint, width: CGFloat) {
         guard model.duration > 0, width > 0 else { return }
         let time = Double(point.x / width) * model.duration
         // Hit-test blocks (topmost = last in sorted order wins on overlap),
         // using the SAME pixel-floor geometry the blocks are drawn with.
+        // A block is hittable only within ITS lane band; taps outside both
+        // bands (including between lanes) fall through to seek.
         for seg in model.segments.reversed() {
             let f = StudioTimelineMath.blockFraction(
                 start: seg.start, end: seg.end, hold: seg.hold,
                 kind: seg.kind, duration: model.duration)
             let blockW = max(6, f.w * width)
             let blockX = min(f.x * width, width - blockW)
-            if point.x >= blockX && point.x <= blockX + blockW && point.y >= 18 {
+            let y = laneY(seg.kind)
+            if point.x >= blockX && point.x <= blockX + blockW
+                && point.y >= y && point.y <= y + laneHeight {
                 model.selectedSegmentID = seg.id
                 onSeek(seg.start)
                 return
