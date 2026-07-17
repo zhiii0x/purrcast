@@ -18,7 +18,8 @@ and the microphone with no BlackHole hack**.
 - ✅ Clean finalize on Quit (no more moov-less/corrupt files)
 - ✅ Stable code signature so permission grants survive rebuilds
 - ✅ Settings window — fps / audio / zoom tuning / shortcuts / save location / 中文-English UI
-- ⬜ Webcam overlay · live editor timeline · GIF export · cloud share
+- ✅ **Zoom Studio** — live-zoom preview + timeline editing · **GIF / MP4 export** · 3-2-1 countdown
+- ⬜ Webcam overlay · cloud share
 
 ## Requirements
 
@@ -134,4 +135,4 @@ Knobs live in **Settings ▸ Zoom** (backed by `Preferences`; `ZoomRenderer.swif
 2. **Webcam overlay** (`AVCaptureSession`) + background/padding presets
 3. **Audio mixdown** option (merge system + mic into one track) + noise reduction
 4. **Region / window capture** (`SCContentFilter` on a window or rect)
-5. **Exports** — GIF, MP4 (H.264), and shareable links
+5. **Exports** — ~~GIF, MP4 (H.264)~~ (done — Studio ▸ format picker) shareable links
