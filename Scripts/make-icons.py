@@ -106,7 +106,19 @@ def make_appicon():
         print(f"AppIcon.icns: {os.path.getsize(out)} bytes")
 
 
+def make_large(src_name: str, out_name: str, target_h: int = 480):
+    """Large transparent crop of the source art (README/marketing use)."""
+    img = crop_content(remove_border_white(Image.open(os.path.join(SRC, src_name))), pad=12)
+    scale = target_h / img.height
+    img = img.resize((max(1, round(img.width * scale)), target_h), Image.LANCZOS)
+    out = os.path.join(OUT_ASSETS, out_name)
+    img.save(out)
+    print(f"{out_name}: {img.width}x{img.height}")
+
+
 make_menubar("menubar-idle-src.png", "menubar-idle.png")
 make_menubar("menubar-recording-src.png", "menubar-recording.png")
 make_appicon()
+make_large("menubar-idle-src.png", "cat-idle-large.png")
+make_large("menubar-recording-src.png", "cat-recording-large.png")
 print("done")

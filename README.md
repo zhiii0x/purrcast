@@ -26,7 +26,7 @@
 </p>
 
 <p align="center">
-  <img src="Assets/states.png" width="640" alt="Menu bar states: idle, and recording with a red elapsed timer">
+  <img src="Assets/states.png" width="640" alt="The pixel tabby idle, and recording with its camcorder and a red elapsed timer">
 </p>
 
 Click the menu-bar cat, pick **Full Screen**, **Window**, or a dragged **Region**, and
@@ -75,8 +75,8 @@ Release DMGs built via `Scripts/package.sh` with a Developer ID identity and a n
   <p align="center"><em>The app icon — a pixel tabby with its camcorder</em></p>
 </td>
 <td width="50%" valign="top">
-  <img src="Assets/states.png" alt="Menu bar idle vs. recording states">
-  <p align="center"><em>Menu bar: idle vs. recording (real UI screenshots coming soon)</em></p>
+  <img src="Assets/states.png" alt="Idle vs. recording states">
+  <p align="center"><em>Idle vs. recording (real UI screenshots coming soon)</em></p>
 </td>
 </tr>
 </table>
@@ -197,7 +197,7 @@ open -n build/Purrcast.app --args --check-permission --out /tmp/perm.txt && cat 
 </p>
 
 <p align="center">
-  <img src="Assets/states.png" width="640" alt="選單列狀態：閒置、以及錄影中顯示紅色計時">
+  <img src="Assets/states.png" width="640" alt="像素貓咪：閒置、以及拿著攝影機錄影中並顯示紅色計時">
 </p>
 
 點選選單列的貓咪圖示，選擇**全螢幕**、**視窗**或拖曳出的**區域**，開始錄影。錄影過程中的每一次點擊都會被記錄成關鍵影格；事後套用**自動變焦（Auto-Zoom）**，每個點擊就會在算圖後的版本上變成平滑的推近特效——原始檔案完全不受影響。想要更長、更刻意的變焦？錄影中按住 **`⌃⌥Z`** 即可。從擷取、變焦算圖到匯出，全都用 **ScreenCaptureKit** 原生執行，完全在你的 Mac 上完成。
@@ -241,8 +241,8 @@ open -n build/Purrcast.app --args --check-permission --out /tmp/perm.txt && cat 
   <p align="center"><em>App 圖示——拿著攝影機的像素貓咪</em></p>
 </td>
 <td width="50%" valign="top">
-  <img src="Assets/states.png" alt="選單列閒置與錄影中狀態">
-  <p align="center"><em>選單列：閒置與錄影中（實際介面截圖即將補上）</em></p>
+  <img src="Assets/states.png" alt="閒置與錄影中狀態">
+  <p align="center"><em>閒置與錄影中（實際介面截圖即將補上）</em></p>
 </td>
 </tr>
 </table>
