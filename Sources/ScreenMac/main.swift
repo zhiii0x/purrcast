@@ -1,3 +1,0 @@
-import ScreenMacCore
-
-AppMain.run()

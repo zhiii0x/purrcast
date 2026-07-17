@@ -3,6 +3,6 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 "$ROOT/Scripts/bundle.sh"
-pkill -x ScreenMac 2>/dev/null || true
-open "$ROOT/build/ScreenMac.app"
-echo "▶ ScreenMac launched — look for the ⏺ icon in your menu bar."
+pkill -x Purrcast 2>/dev/null || true
+open "$ROOT/build/Purrcast.app"
+echo "▶ Purrcast launched — look for the ⏺ icon in your menu bar."

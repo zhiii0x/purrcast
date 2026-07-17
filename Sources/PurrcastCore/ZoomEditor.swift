@@ -165,7 +165,7 @@ final class ZoomEditorModel: ObservableObject {
             try data.write(to: sidecarURL)
             pendingEdit = false
         } catch {
-            NSLog("[ScreenMac] failed to save zoom sidecar: \(error)")
+            NSLog("[Purrcast] failed to save zoom sidecar: \(error)")
         }
     }
 

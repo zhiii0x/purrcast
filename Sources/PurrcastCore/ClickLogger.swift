@@ -89,9 +89,9 @@ final class ClickLogger {
         do {
             let data = try JSONEncoder().encode(keyframes)
             try data.write(to: sidecar)
-            NSLog("[ScreenMac] wrote \(keyframes.count) zoom keyframes -> \(sidecar.lastPathComponent)")
+            NSLog("[Purrcast] wrote \(keyframes.count) zoom keyframes -> \(sidecar.lastPathComponent)")
         } catch {
-            NSLog("[ScreenMac] failed to write zoom keyframes: \(error)")
+            NSLog("[Purrcast] failed to write zoom keyframes: \(error)")
         }
     }
 }

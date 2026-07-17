@@ -1,5 +1,5 @@
 import Testing
-@testable import ScreenMacCore
+@testable import PurrcastCore
 
 @Test func allKeysHaveBothLanguages() {
     for key in L10n.Key.allCases {

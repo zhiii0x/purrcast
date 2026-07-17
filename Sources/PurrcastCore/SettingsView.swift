@@ -5,8 +5,8 @@ extension Notification.Name {
     /// Posted while a ShortcutRecorderField is capturing so global hotkey
     /// registrations can be suspended — a registered Carbon hotkey would
     /// consume the keypress before the field's keyDown ever sees it.
-    static let shortcutCaptureDidBegin = Notification.Name("ScreenMac.shortcutCaptureDidBegin")
-    static let shortcutCaptureDidEnd = Notification.Name("ScreenMac.shortcutCaptureDidEnd")
+    static let shortcutCaptureDidBegin = Notification.Name("Purrcast.shortcutCaptureDidBegin")
+    static let shortcutCaptureDidEnd = Notification.Name("Purrcast.shortcutCaptureDidEnd")
 }
 
 /// Singleton window host for the settings UI.

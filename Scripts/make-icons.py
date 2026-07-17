@@ -14,7 +14,7 @@ import subprocess, tempfile, os, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "Assets", "source")
-OUT_RES = os.path.join(ROOT, "Sources", "ScreenMacCore", "Resources")
+OUT_RES = os.path.join(ROOT, "Sources", "PurrcastCore", "Resources")
 OUT_ASSETS = os.path.join(ROOT, "Assets")
 WHITE_TOL = 235          # channel floor considered "background white"
 SQUIRCLE_BG = (255, 241, 222, 255)   # warm cream behind the app-icon cat

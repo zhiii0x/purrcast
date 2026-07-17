@@ -1,4 +1,6 @@
-# ScreenMac
+# Purrcast
+
+> Formerly **ScreenMac** — renamed to Purrcast (bundle id `nono.today.purrcast`).
 
 A menu-bar screen recorder for macOS — the CleanShot X toolbar feel crossed with
 Cap's auto-zoom. Native Swift + **ScreenCaptureKit**, so it records **system audio
@@ -30,7 +32,7 @@ macOS 15+ (built/tested on macOS 26.1, Swift 6.2, Xcode 26). Apple Silicon.
 ```bash
 ./Scripts/run.sh        # build .app bundle, sign, launch
 # or
-./Scripts/bundle.sh     # just build build/ScreenMac.app
+./Scripts/bundle.sh     # just build build/Purrcast.app
 ```
 
 Look for the **⏺ record icon** in the menu bar.
@@ -63,7 +65,7 @@ Two ways to drive zoom, both baked into the **`*-zoomed.mov`** at render time:
 
 1. Press **⌥⌘R** (or click ⏺ and pick a source from the panel) → record.
    Click things; press **⌃⌥Z** to hold a zoom on something.
-2. Left-click the red ⏹ → stops and finalizes the `.mov` (in `~/Movies/ScreenMac/`).
+2. Left-click the red ⏹ → stops and finalizes the `.mov` (in `~/Movies/Purrcast/`).
 3. Click ⏺ → **套用 Auto-Zoom / Apply Auto-Zoom** in the panel (progress shows inline)
    → produces `*-zoomed.mov`. (A ~3-min 4K clip takes a few minutes to render.)
 
@@ -100,15 +102,15 @@ grant. If `security find-identity -v -p codesigning` has no usable identity,
 
 ```bash
 # Render auto-zoom for a recording without opening the UI
-build/ScreenMac.app/Contents/MacOS/ScreenMac --zoom ~/Movies/ScreenMac/Recording-XXXX.mov
+build/Purrcast.app/Contents/MacOS/Purrcast --zoom ~/Movies/Purrcast/Recording-XXXX.mov
 
 # Report whether Screen Recording is granted (launch via `open` for a true result)
-open -n build/ScreenMac.app --args --check-permission --out /tmp/perm.txt && cat /tmp/perm.txt
+open -n build/Purrcast.app --args --check-permission --out /tmp/perm.txt && cat /tmp/perm.txt
 ```
 
 ## How it works
 
-All source files below live under `Sources/ScreenMacCore/`.
+All source files below live under `Sources/PurrcastCore/`.
 
 | Piece | File | Notes |
 |-------|------|-------|
@@ -117,7 +119,7 @@ All source files below live under `Sources/ScreenMacCore/`.
 | Click capture | `ClickLogger.swift` | Global `NSEvent` monitor → normalized keyframes |
 | Auto-zoom | `ZoomRenderer.swift` | `AVMutableVideoComposition` transform ramps, exp-smoothed easing |
 
-Recordings land in **`~/Movies/ScreenMac/`**. "Apply Auto-Zoom to Last Recording"
+Recordings land in **`~/Movies/Purrcast/`**. "Apply Auto-Zoom to Last Recording"
 produces a `*-zoomed.mov` beside the original.
 
 ### Zoom tuning

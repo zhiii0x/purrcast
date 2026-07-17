@@ -38,18 +38,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         })
 
         // Debug hook: open the zoom editor for a recording on launch (UI inspection).
-        if let path = ProcessInfo.processInfo.environment["SCREENMAC_OPEN_ZOOM_EDITOR"] {
+        if let path = ProcessInfo.processInfo.environment["PURRCAST_OPEN_ZOOM_EDITOR"] {
             ZoomEditorWindowController.shared.show(recording: URL(fileURLWithPath: path))
         }
 
         // Debug hook: open the settings window on launch (UI inspection).
-        if ProcessInfo.processInfo.environment["SCREENMAC_OPEN_SETTINGS"] != nil {
+        if ProcessInfo.processInfo.environment["PURRCAST_OPEN_SETTINGS"] != nil {
             SettingsWindowController.shared.show()
         }
 
-        if ProcessInfo.processInfo.environment["SCREENMAC_AUTOSTART"] != nil {
-            NSLog("[ScreenMac] AUTOSTART — record for 8s then finalize and quit")
-            let region = ProcessInfo.processInfo.environment["SCREENMAC_REGION"]
+        if ProcessInfo.processInfo.environment["PURRCAST_AUTOSTART"] != nil {
+            NSLog("[Purrcast] AUTOSTART — record for 8s then finalize and quit")
+            let region = ProcessInfo.processInfo.environment["PURRCAST_REGION"]
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                 if let region, let rect = Self.parseRect(region) {
                     menuBar.debugStartRegion(rect)
@@ -73,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                               modifiers: combo.carbonModifiers) { [weak self] in
             Task { @MainActor in self?.menuBar?.toggleRecording() }
         }
-        NSLog("[ScreenMac] record hotkey (\(combo.display)) registered: \(recordHotKey != nil)")
+        NSLog("[Purrcast] record hotkey (\(combo.display)) registered: \(recordHotKey != nil)")
     }
 
     /// Parse "x,y,w,h" into a CGRect (AppKit points).
@@ -96,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // moov-less (unplayable) .mov behind.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let menuBar, menuBar.isRecording else { return .terminateNow }
-        NSLog("[ScreenMac] terminating while recording — finalizing file first")
+        NSLog("[Purrcast] terminating while recording — finalizing file first")
         menuBar.stopIfRecording {
             NSApp.reply(toApplicationShouldTerminate: true)
         }
@@ -108,7 +108,12 @@ public enum AppMain {
     private static var delegate: AppDelegate?
 
     public static func run() {
-        // CLI mode: `ScreenMac --check-permission` prints the current Screen Recording
+        // One-time migration from the pre-rename identity (tw.legacy.screenmac);
+        // must run before Preferences.shared is first touched, including on the
+        // CLI paths below so save-dir resolution matches.
+        Preferences.migrateLegacyIfNeeded()
+
+        // CLI mode: `Purrcast --check-permission` prints the current Screen Recording
         // grant state and exits — used to confirm the grant survives rebuilds.
         if CommandLine.arguments.contains("--check-permission") {
             let ok = CGPreflightScreenCaptureAccess()
@@ -121,7 +126,7 @@ public enum AppMain {
             exit(ok ? 0 : 1)
         }
 
-        // CLI mode: `ScreenMac --zoom <path.mov>` renders the auto-zoom version and
+        // CLI mode: `Purrcast --zoom <path.mov>` renders the auto-zoom version and
         // exits without launching the menu-bar UI. Handy for scripting / verification.
         if let idx = CommandLine.arguments.firstIndex(of: "--zoom"),
            idx + 1 < CommandLine.arguments.count {

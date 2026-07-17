@@ -2,7 +2,7 @@ import Testing
 import Foundation
 import AVFoundation
 import ImageIO
-@testable import ScreenMacCore
+@testable import PurrcastCore
 
 @Test func keyframeDecodesLegacySidecar() throws {
     // 舊格式:沒有 enabled/scale/hold 欄位

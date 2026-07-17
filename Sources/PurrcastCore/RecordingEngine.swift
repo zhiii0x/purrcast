@@ -33,10 +33,10 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
                 return """
                 Screen Recording permission is required.
 
-                Enable ScreenMac in:
+                Enable Purrcast in:
                 System Settings ▸ Privacy & Security ▸ Screen Recording
 
-                Then quit and relaunch ScreenMac.
+                Then quit and relaunch Purrcast.
                 """
             }
         }
@@ -48,7 +48,7 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
     private var systemAudioInput: AVAssetWriterInput?
     private var micInput: AVAssetWriterInput?
 
-    private let sampleQueue = DispatchQueue(label: "tw.legacy.screenmac.samples")
+    private let sampleQueue = DispatchQueue(label: "nono.today.purrcast.samples")
     private var sessionStarted = false
     private var loggedFailure = false
     private var zoomHotKey: HotKey?
@@ -75,10 +75,10 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         // Trigger / verify the Screen Recording TCC prompt up front so a denial
         // surfaces as a clear message instead of an SCStream error mid-setup.
         let pre = CGPreflightScreenCaptureAccess()
-        NSLog("[ScreenMac] CGPreflightScreenCaptureAccess = \(pre)")
+        NSLog("[Purrcast] CGPreflightScreenCaptureAccess = \(pre)")
         if !pre {
             let granted = CGRequestScreenCaptureAccess()
-            NSLog("[ScreenMac] CGRequestScreenCaptureAccess = \(granted)")
+            NSLog("[Purrcast] CGRequestScreenCaptureAccess = \(granted)")
             if !granted { throw EngineError.screenPermissionDenied }
         }
 
@@ -334,7 +334,7 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         let line = "\(Date()) \(msg)\n"
         let dir = Preferences.shared.resolvedSaveDirectory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let logURL = dir.appendingPathComponent("screenmac-debug.log")
+        let logURL = dir.appendingPathComponent("purrcast-debug.log")
         guard let data = line.data(using: .utf8) else { return }
         if let fh = try? FileHandle(forWritingTo: logURL) {
             fh.seekToEndOfFile(); fh.write(data); try? fh.close()

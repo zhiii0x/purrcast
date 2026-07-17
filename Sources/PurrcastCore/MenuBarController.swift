@@ -204,10 +204,10 @@ final class MenuBarController {
         // Accessory apps' modal alerts are invisible unless the app is activated
         // first — and an unseen runModal blocks the main thread forever. Log
         // before showing so the failure is diagnosable either way.
-        NSLog("[ScreenMac] error: \(error.localizedDescription)")
+        NSLog("[Purrcast] error: \(error.localizedDescription)")
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "ScreenMac"
+        alert.messageText = "Purrcast"
         alert.informativeText = error.localizedDescription
         alert.alertStyle = .warning
         alert.runModal()

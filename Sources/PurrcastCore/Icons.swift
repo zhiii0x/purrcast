@@ -52,7 +52,7 @@ enum Icons {
     /// `Bundle.module` accessor but without its fatalError — a missing bundle
     /// degrades to the drawn glyphs instead of crashing the app.
     private static let resourceBundle: Bundle? = {
-        let bundleName = "ScreenMac_ScreenMacCore.bundle"
+        let bundleName = "Purrcast_PurrcastCore.bundle"
         let candidates: [URL?] = [
             Bundle.main.resourceURL,
             Bundle(for: BundleFinder.self).resourceURL,

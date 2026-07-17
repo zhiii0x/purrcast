@@ -1,7 +1,7 @@
 import Testing
 import Foundation
 import Carbon.HIToolbox
-@testable import ScreenMacCore
+@testable import PurrcastCore
 
 @Test func preferencesDefaults() {
     let name = "test-\(UUID().uuidString)"
@@ -17,7 +17,7 @@ import Carbon.HIToolbox
     #expect(p.manualZoomHotKey == .defaultManualZoom)
     #expect(p.language == .system)
     #expect(p.showPanelAfterStop)
-    #expect(p.resolvedSaveDirectory.path.hasSuffix("Movies/ScreenMac"))
+    #expect(p.resolvedSaveDirectory.path.hasSuffix("Movies/Purrcast"))
     #expect(p.countdownBeforeRecording)
 }
 

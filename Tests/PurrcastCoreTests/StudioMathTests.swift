@@ -1,6 +1,6 @@
 import Testing
 import CoreGraphics
-@testable import ScreenMacCore
+@testable import PurrcastCore
 
 // MARK: - StudioPreviewMath
 

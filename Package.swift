@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "ScreenMac",
+    name: "Purrcast",
     platforms: [.macOS(.v15)],
     targets: [
         .target(
-            name: "ScreenMacCore",
-            path: "Sources/ScreenMacCore",
+            name: "PurrcastCore",
+            path: "Sources/PurrcastCore",
             resources: [
                 // Pixel-art tabby cat menu-bar icons (idle / recording).
                 .copy("Resources/menubar-idle.png"),
@@ -21,15 +21,15 @@ let package = Package(
             ]
         ),
         .executableTarget(
-            name: "ScreenMac",
-            dependencies: ["ScreenMacCore"],
-            path: "Sources/ScreenMac",
+            name: "Purrcast",
+            dependencies: ["PurrcastCore"],
+            path: "Sources/Purrcast",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(
-            name: "ScreenMacCoreTests",
-            dependencies: ["ScreenMacCore"],
-            path: "Tests/ScreenMacCoreTests",
+            name: "PurrcastCoreTests",
+            dependencies: ["PurrcastCore"],
+            path: "Tests/PurrcastCoreTests",
             swiftSettings: [.swiftLanguageMode(.v5)]
         )
     ]

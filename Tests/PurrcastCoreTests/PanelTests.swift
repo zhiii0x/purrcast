@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-@testable import ScreenMacCore
+@testable import PurrcastCore
 
 @Test @MainActor func mmssFormatsAndGuardsNaN() {
     #expect(PanelView.mmss(84.4) == "1:24")

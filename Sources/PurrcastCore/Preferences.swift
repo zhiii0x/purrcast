@@ -127,14 +127,46 @@ final class Preferences: ObservableObject {
         countdownBeforeRecording = defaults.object(forKey: K.countdown) as? Bool ?? true
     }
 
-    /// Effective output folder — defaults to ~/Movies/ScreenMac.
+    /// Effective output folder — defaults to ~/Movies/Purrcast.
     var resolvedSaveDirectory: URL {
         if let p = saveDirectoryPath, !p.isEmpty {
             return URL(fileURLWithPath: (p as NSString).expandingTildeInPath, isDirectory: true)
         }
         let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        return movies.appendingPathComponent("ScreenMac", isDirectory: true)
+        return movies.appendingPathComponent("Purrcast", isDirectory: true)
+    }
+
+    /// One-time migration from the pre-rename identity (tw.legacy.screenmac):
+    /// copies settings into the new standard domain and moves the default
+    /// recordings folder. Must run before Preferences.shared is first touched.
+    static func migrateLegacyIfNeeded() {
+        let std = UserDefaults.standard
+        let marker = "purrcastMigrated"
+        guard !std.bool(forKey: marker) else { return }
+        std.set(true, forKey: marker)
+
+        if let legacy = UserDefaults(suiteName: "tw.legacy.screenmac") {
+            let keys = ["fps", "captureSystemAudio", "captureMicrophone",
+                        "zoomScale", "zoomHold", "zoomSmoothing",
+                        "recordHotKey", "manualZoomHotKey", "language",
+                        "saveDirectory", "showPanelAfterStop", "countdownBeforeRecording"]
+            for key in keys where std.object(forKey: key) == nil {
+                if let value = legacy.object(forKey: key) { std.set(value, forKey: key) }
+            }
+        }
+
+        // Move the default recordings folder (only when the user never chose
+        // a custom location and the new folder doesn't exist yet).
+        let fm = FileManager.default
+        if std.string(forKey: "saveDirectory") == nil,
+           let movies = fm.urls(for: .moviesDirectory, in: .userDomainMask).first {
+            let old = movies.appendingPathComponent("ScreenMac", isDirectory: true)
+            let new = movies.appendingPathComponent("Purrcast", isDirectory: true)
+            if fm.fileExists(atPath: old.path), !fm.fileExists(atPath: new.path) {
+                try? fm.moveItem(at: old, to: new)
+            }
+        }
     }
 
     func resetZoomDefaults() {

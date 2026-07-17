@@ -1,6 +1,6 @@
 import Testing
 import AppKit
-@testable import ScreenMacCore
+@testable import PurrcastCore
 
 private func hasVisiblePixels(_ image: NSImage) -> Bool {
     guard let tiff = image.tiffRepresentation,
