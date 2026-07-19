@@ -100,12 +100,12 @@ struct OnboardingView: View {
     @ViewBuilder private var content: some View {
         switch page {
         case .welcome:
-            pageLayout(art: "cat-idle-large", artHeight: 170,
+            pageLayout(art: "cat-idle-large", artHeight: 110,
                        body: L10n.t(.obWelcomeBody))
         case .permissions:
             PermissionsPageView()
         case .recording:
-            pageLayout(art: "cat-recording-large", artHeight: 150,
+            pageLayout(art: "cat-recording-large", artHeight: 96,
                        body: L10n.t(.obRecordBody, prefs.recordHotKey.display))
         case .zoom:
             pageLayout(badge: prefs.manualZoomHotKey.display,
@@ -115,7 +115,7 @@ struct OnboardingView: View {
                        body: L10n.t(.obStudioBody))
         case .done:
             VStack(spacing: 14) {
-                artView("cat-idle-large", height: 120)
+                artView("cat-idle-large", height: 72)
                 title
                 Text(L10n.t(.obDoneBody, prefs.recordHotKey.display,
                             prefs.manualZoomHotKey.display))
