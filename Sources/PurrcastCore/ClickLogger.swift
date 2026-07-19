@@ -35,11 +35,15 @@ final class ClickLogger {
     private var startHost: CMTime = .zero
     private var wallStart: Date?
     private var manualZoomedIn = false
+    /// Captured area in global AppKit points. nil (window capture) falls back
+    /// to normalizing over the cursor's screen.
+    private var space: CaptureSpace?
 
-    func start() {
+    func start(space: CaptureSpace? = nil) {
         keyframes.removeAll()
         manualZoomedIn = false
         wallStart = Date()
+        self.space = space
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] event in
             self?.record(event)
         }
@@ -50,7 +54,10 @@ final class ClickLogger {
     func toggleManualZoom() {
         guard let wallStart else { return }
         let t = Date().timeIntervalSince(wallStart)
-        let (nx, ny) = normalizedCursor()
+        // Clamp rather than drop: zin/zout must stay paired even if the cursor
+        // sits outside the captured area at toggle time.
+        let (nx, ny) = space.map { $0.normalizeClamped(NSEvent.mouseLocation) }
+            ?? normalizedCursor()
         manualZoomedIn.toggle()
         keyframes.append(Keyframe(time: t, x: nx, y: ny, kind: manualZoomedIn ? "zin" : "zout"))
     }
@@ -69,7 +76,15 @@ final class ClickLogger {
     private func record(_ event: NSEvent) {
         guard let wallStart else { return }
         let t = Date().timeIntervalSince(wallStart)
-        let (nx, ny) = normalizedCursor()
+        let nx: Double, ny: Double
+        if let space {
+            // Clicks outside the captured area would zoom the video toward
+            // nothing — skip them entirely.
+            guard let n = space.normalize(NSEvent.mouseLocation) else { return }
+            (nx, ny) = n
+        } else {
+            (nx, ny) = normalizedCursor()
+        }
         keyframes.append(Keyframe(time: t, x: nx, y: ny, kind: "click"))
     }
 

@@ -1,38 +1,72 @@
 import AppKit
 
-/// Full-screen dimmed overlay that lets the user drag out a capture rectangle,
-/// like the macOS screenshot crosshair. Returns the rect in main-screen points
-/// (bottom-left origin), or nil if cancelled (Esc / tiny drag).
+/// Dimmed drag-to-select overlay covering EVERY display, like the macOS
+/// screenshot crosshair. Returns the selected rect in GLOBAL AppKit points
+/// (bottom-left origin of the primary screen), or nil if cancelled
+/// (Esc / tiny drag).
+///
+/// Non-activating panels keep the current Space untouched (activating the app
+/// could yank the user to another desktop) and still show over full-screen
+/// apps via `.fullScreenAuxiliary`.
 @MainActor
 final class RegionSelector {
-    private var window: NSWindow?
+    private var panels: [NSPanel] = []
     private var completion: ((CGRect?) -> Void)?
+    private var keyMonitor: Any?
 
     func begin(_ completion: @escaping (CGRect?) -> Void) {
-        guard let screen = NSScreen.main else { completion(nil); return }
+        guard panels.isEmpty, !NSScreen.screens.isEmpty else { completion(nil); return }
         self.completion = completion
 
-        let view = SelectionView(frame: NSRect(origin: .zero, size: screen.frame.size))
-        view.onFinish = { [weak self] rect in self?.finish(rect) }
-
-        let win = NSWindow(contentRect: screen.frame, styleMask: .borderless,
-                           backing: .buffered, defer: false)
-        win.isOpaque = false
-        win.backgroundColor = .clear
-        win.level = .screenSaver
-        win.ignoresMouseEvents = false
-        win.contentView = view
-        win.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        win.makeFirstResponder(view)
-        self.window = win
+        for screen in NSScreen.screens {
+            let view = SelectionView(frame: NSRect(origin: .zero, size: screen.frame.size))
+            view.onFinish = { [weak self] local in
+                // Window-local -> global AppKit points.
+                self?.finish(local?.offsetBy(dx: screen.frame.minX, dy: screen.frame.minY))
+            }
+            let panel = SelectionPanel(contentRect: screen.frame,
+                                       styleMask: [.borderless, .nonactivatingPanel],
+                                       backing: .buffered, defer: false)
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+            panel.level = .screenSaver
+            panel.ignoresMouseEvents = false
+            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            panel.contentView = view
+            panels.append(panel)
+        }
+        // Key status goes to the panel under the cursor so Esc lands with us
+        // immediately; clicking any other overlay makes that one key.
+        let mouse = NSEvent.mouseLocation
+        for (screen, panel) in zip(NSScreen.screens, panels) {
+            if NSMouseInRect(mouse, screen.frame, false) {
+                panel.makeKeyAndOrderFront(nil)
+            } else {
+                panel.orderFrontRegardless()
+            }
+        }
+        // Esc cancels no matter which overlay is key.
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if event.keyCode == 53 { self?.finish(nil); return nil }
+            return event
+        }
     }
 
     private func finish(_ rect: CGRect?) {
-        window?.orderOut(nil)
-        window = nil
-        completion?(rect)   // view coords on the main screen == main-display points
+        guard completion != nil else { return }   // both a view and Esc can race here
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+        panels.forEach { $0.orderOut(nil) }
+        panels = []
+        let done = completion
         completion = nil
+        done?(rect)
+    }
+
+    /// Borderless windows refuse key status by default — without this, Esc
+    /// (keyDown) never reaches the overlay.
+    private final class SelectionPanel: NSPanel {
+        override var canBecomeKey: Bool { true }
     }
 
     // MARK: - Selection view
@@ -49,6 +83,7 @@ final class RegionSelector {
         }
 
         override func mouseDown(with event: NSEvent) {
+            window?.makeKey()   // pull key status to the display being dragged on
             start = convert(event.locationInWindow, from: nil)
             current = start
             needsDisplay = true

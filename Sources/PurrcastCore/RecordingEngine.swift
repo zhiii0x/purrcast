@@ -10,12 +10,20 @@ import AppKit
 /// Audio is written as two separate tracks (system + mic) on purpose — that keeps
 /// the door open for independent level control in the zoom/edit pass later, the
 /// same way Cap keeps its tracks separate.
-/// What to capture. `.region` is expressed in AppKit main-screen points
-/// (bottom-left origin); `.window` carries a filter chosen via the system picker.
+/// What to capture. `.region` is expressed in GLOBAL AppKit points (primary
+/// screen's bottom-left origin — the rect may live on any display, including
+/// negative coordinates); `.window` carries a filter chosen via the system
+/// picker. `.fullScreen` records the display under the mouse cursor.
 enum CaptureTarget {
     case fullScreen
     case region(CGRect)
     case window(SCContentFilter)
+}
+
+private extension NSScreen {
+    var displayID: UInt32 {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+    }
 }
 
 final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
@@ -82,7 +90,7 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
             if !granted { throw EngineError.screenPermissionDenied }
         }
 
-        let (filter, pixelWidth, pixelHeight, sourceRect) = try await resolve(target)
+        let (filter, pixelWidth, pixelHeight, sourceRect, captureSpace) = try await resolve(target)
 
         let config = SCStreamConfiguration()
         config.width = pixelWidth
@@ -125,7 +133,7 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
 
         try await stream.startCapture()
 
-        clickLogger.start()
+        clickLogger.start(space: captureSpace)
 
         // Manual-zoom hotkey during recording (default ⌃⌥Z, user-configurable).
         // Note: stays registered while recording — capturing a new shortcut in
@@ -142,10 +150,10 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         await MainActor.run { self.onStateChange?(true) }
     }
 
-    /// Resolve a target into (filter, pixelWidth, pixelHeight, sourceRect?).
-    /// HEVC needs even dimensions, so all sizes are rounded down to even.
+    /// Resolve a target into (filter, pixelWidth, pixelHeight, sourceRect?,
+    /// captureSpace?). HEVC needs even dimensions, so sizes round down to even.
     private func resolve(_ target: CaptureTarget) async throws
-        -> (SCContentFilter, Int, Int, CGRect?) {
+        -> (SCContentFilter, Int, Int, CGRect?, CaptureSpace?) {
 
         switch target {
         case .window(let filter):
@@ -153,32 +161,54 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
             let w = evenDown(filter.contentRect.width * scale)
             let h = evenDown(filter.contentRect.height * scale)
             debugLog("resolve window: \(filter.contentRect) scale=\(scale) -> \(w)x\(h)")
-            return (filter, w, h, nil)
+            // No capture space: the window can move mid-recording, so click
+            // keyframes keep the legacy cursor-screen normalization.
+            return (filter, w, h, nil, nil)
 
         case .fullScreen, .region:
             let content = try await SCShareableContent.excludingDesktopWindows(
                 false, onScreenWindowsOnly: false)
-            guard let display = content.displays.first else { throw EngineError.noDisplay }
-            let filter = SCContentFilter(display: display, excludingWindows: [])
-            let scale = NSScreen.main?.backingScaleFactor ?? 2.0
-
-            if case .region(let rect) = target {
-                // AppKit rect (bottom-left origin) -> display-point sourceRect (top-left origin).
-                let displayHeight = CGFloat(display.height)
-                let sourceRect = CGRect(x: rect.minX,
-                                        y: displayHeight - rect.maxY,
-                                        width: rect.width,
-                                        height: rect.height)
-                let w = evenDown(rect.width * scale)
-                let h = evenDown(rect.height * scale)
-                debugLog("resolve region: appkit=\(rect) sourceRect=\(sourceRect) -> \(w)x\(h)")
-                return (filter, w, h, sourceRect)
+            let screens = await MainActor.run {
+                NSScreen.screens.map {
+                    RegionMath.Screen(id: $0.displayID, frame: $0.frame,
+                                      scale: $0.backingScaleFactor)
+                }
+            }
+            let primaryHeight = screens.first?.frame.height ?? 0
+            let displayInfos = content.displays.map {
+                RegionMath.Display(id: UInt32($0.displayID), frame: $0.frame)
             }
 
+            if case .region(let rect) = target {
+                guard let resolved = RegionMath.resolve(rect: rect, screens: screens,
+                                                        displays: displayInfos,
+                                                        primaryHeight: primaryHeight),
+                      let display = content.displays.first(where: {
+                          UInt32($0.displayID) == resolved.displayID
+                      }) else { throw EngineError.noDisplay }
+                let filter = SCContentFilter(display: display, excludingWindows: [])
+                let w = evenDown(resolved.sourceRect.width * resolved.scale)
+                let h = evenDown(resolved.sourceRect.height * resolved.scale)
+                debugLog("resolve region: appkit=\(rect) display=\(resolved.displayID) sourceRect=\(resolved.sourceRect) scale=\(resolved.scale) -> \(w)x\(h)")
+                return (filter, w, h, resolved.sourceRect,
+                        CaptureSpace(area: resolved.clipped))
+            }
+
+            // Full screen: the display under the mouse cursor — "the screen
+            // I'm on" — not whichever one SCK happens to list first.
+            let mouse = NSEvent.mouseLocation
+            let screen = screens.first { NSMouseInRect(mouse, $0.frame, false) }
+                ?? screens.first
+            guard let screen,
+                  let display = content.displays.first(where: {
+                      UInt32($0.displayID) == screen.id
+                  }) ?? content.displays.first else { throw EngineError.noDisplay }
+            let filter = SCContentFilter(display: display, excludingWindows: [])
+            let scale = screen.scale
             let w = evenDown(CGFloat(display.width) * scale)
             let h = evenDown(CGFloat(display.height) * scale)
-            debugLog("resolve fullScreen: -> \(w)x\(h)")
-            return (filter, w, h, nil)
+            debugLog("resolve fullScreen: display=\(display.displayID) scale=\(scale) -> \(w)x\(h)")
+            return (filter, w, h, nil, CaptureSpace(area: screen.frame))
         }
     }
 
