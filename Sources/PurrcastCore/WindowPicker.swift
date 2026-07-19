@@ -31,19 +31,24 @@ final class WindowPicker: NSObject, SCContentSharingPickerObserver {
     }
 
     // MARK: - SCContentSharingPickerObserver
+    // Observer callbacks arrive on the picker daemon's XPC queue, NOT the main
+    // thread — and in Swift 5 language mode the @MainActor annotation is not
+    // enforced at runtime for @objc protocol thunks. Anything downstream that
+    // touches AppKit (countdown NSPanel, status item) would crash, so hop to
+    // the main thread explicitly before continuing.
 
-    func contentSharingPicker(_ picker: SCContentSharingPicker,
-                              didUpdateWith filter: SCContentFilter,
-                              for stream: SCStream?) {
-        done(filter)
+    nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker,
+                                          didUpdateWith filter: SCContentFilter,
+                                          for stream: SCStream?) {
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.done(filter) } }
     }
 
-    func contentSharingPicker(_ picker: SCContentSharingPicker,
-                              didCancelFor stream: SCStream?) {
-        done(nil)
+    nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker,
+                                          didCancelFor stream: SCStream?) {
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.done(nil) } }
     }
 
-    func contentSharingPickerStartDidFailWithError(_ error: Error) {
-        done(nil)
+    nonisolated func contentSharingPickerStartDidFailWithError(_ error: Error) {
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.done(nil) } }
     }
 }
