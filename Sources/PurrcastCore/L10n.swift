@@ -38,6 +38,16 @@ enum L10n {
         case renderButton, noKeyframes, segmentToEnd
         case playPauseHint, noSelection
         case countdownToggle
+        case onboardingTitle, onboardingBack, onboardingNext, onboardingStart, obReplay
+        case obWelcomeTitle, obWelcomeBody
+        case obPermissionsTitle, obPermissionsBody
+        case obScreenPermission, obMicPermission
+        case obStatusGranted, obStatusDenied, obStatusNotAsked
+        case obGrantScreen, obAllowMic, obRelaunch, obRelaunchHint
+        case obRecordTitle, obRecordBody
+        case obZoomTitle, obZoomBody
+        case obStudioTitle, obStudioBody
+        case obDoneTitle, obDoneBody, obManualLink
     }
 
     /// Translate using the current preference (formats args if given).
@@ -147,6 +157,33 @@ enum L10n {
         case .playPauseHint: return "空白鍵 播放/暫停 · 點時間軸跳播"
         case .noSelection: return "點時間軸色塊選取段落"
         case .countdownToggle: return "開始前倒數 3 秒"
+        case .onboardingTitle: return "功能導覽"
+        case .onboardingBack: return "上一步"
+        case .onboardingNext: return "下一步"
+        case .onboardingStart: return "開始使用"
+        case .obReplay: return "功能導覽"
+        case .obWelcomeTitle: return "歡迎使用 Purrcast"
+        case .obWelcomeBody: return "住在選單列的錄影貓:錄螢幕、自動變焦、匯出分享——全部在你的 Mac 上完成。"
+        case .obPermissionsTitle: return "先把權限準備好"
+        case .obPermissionsBody: return "螢幕錄製是必要權限;麥克風只在要收音時需要。"
+        case .obScreenPermission: return "螢幕錄製"
+        case .obMicPermission: return "麥克風"
+        case .obStatusGranted: return "已授權"
+        case .obStatusDenied: return "未授權"
+        case .obStatusNotAsked: return "尚未詢問"
+        case .obGrantScreen: return "前往授權"
+        case .obAllowMic: return "允許"
+        case .obRelaunch: return "重新啟動 Purrcast"
+        case .obRelaunchHint: return "授權後要重新啟動才會生效。"
+        case .obRecordTitle: return "三種來源,一顆熱鍵"
+        case .obRecordBody: return "面板可錄全螢幕、視窗或區域;在任何地方按 %@ 直接開錄。開始前會倒數 3-2-1,點選單列計時器即可停止。"
+        case .obZoomTitle: return "點擊就是運鏡"
+        case .obZoomBody: return "錄影中的每次點擊都會記錄成關鍵影格,事後一鍵變成平滑推近。按一下 %@ 推近游標並停留,再按一下拉遠。原始檔永遠不動。"
+        case .obStudioTitle: return "Zoom Studio 精修"
+        case .obStudioBody: return "即時預覽變焦效果;時間軸上圓點是點擊、色塊是手動變焦,逐段調整啟用/倍率/停留,再 Render 成 MOV、MP4 或 GIF。"
+        case .obDoneTitle: return "準備好了!"
+        case .obDoneBody: return "隨時按 %@ 開錄、%@ 手動變焦。想重看這份導覽,到 設定 ▸ 關於。"
+        case .obManualLink: return "使用手冊"
         }
     }
 
@@ -205,6 +242,33 @@ enum L10n {
         case .playPauseHint: return "Space to play/pause · click the timeline to seek"
         case .noSelection: return "Click a timeline block to select a segment"
         case .countdownToggle: return "Count down 3s before starting"
+        case .onboardingTitle: return "Welcome to Purrcast"
+        case .onboardingBack: return "Back"
+        case .onboardingNext: return "Next"
+        case .onboardingStart: return "Get Started"
+        case .obReplay: return "Feature Tour"
+        case .obWelcomeTitle: return "Welcome to Purrcast"
+        case .obWelcomeBody: return "The recording cat in your menu bar: capture, auto-zoom, export — all on your Mac."
+        case .obPermissionsTitle: return "Set up permissions"
+        case .obPermissionsBody: return "Screen Recording is required; Microphone only if you want voice-over."
+        case .obScreenPermission: return "Screen Recording"
+        case .obMicPermission: return "Microphone"
+        case .obStatusGranted: return "Granted"
+        case .obStatusDenied: return "Not granted"
+        case .obStatusNotAsked: return "Not asked yet"
+        case .obGrantScreen: return "Grant…"
+        case .obAllowMic: return "Allow"
+        case .obRelaunch: return "Relaunch Purrcast"
+        case .obRelaunchHint: return "Grants take effect after a relaunch."
+        case .obRecordTitle: return "Three sources, one hotkey"
+        case .obRecordBody: return "Record the full screen, a window, or a region from the panel — or press %@ anywhere. A 3-2-1 countdown runs first; click the menu-bar timer to stop."
+        case .obZoomTitle: return "Clicks become camera moves"
+        case .obZoomBody: return "Every click while recording is logged as a keyframe and becomes a smooth punch-in afterward. Tap %@ to zoom to the cursor and stay; tap again to zoom out. The original file is never touched."
+        case .obStudioTitle: return "Fine-tune in Zoom Studio"
+        case .obStudioBody: return "Preview zooms live. On the timeline, dots are clicks and blocks are manual zooms — tune enable, scale, and hold per segment, then render MOV, MP4, or GIF."
+        case .obDoneTitle: return "You're all set!"
+        case .obDoneBody: return "Press %@ to record, %@ for manual zoom. Replay this tour from Settings ▸ About."
+        case .obManualLink: return "User Manual"
         }
     }
 }
