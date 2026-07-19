@@ -242,7 +242,7 @@ enum L10n {
         case .playPauseHint: return "Space to play/pause · click the timeline to seek"
         case .noSelection: return "Click a timeline block to select a segment"
         case .countdownToggle: return "Count down 3s before starting"
-        case .onboardingTitle: return "Welcome to Purrcast"
+        case .onboardingTitle: return "Feature Tour"
         case .onboardingBack: return "Back"
         case .onboardingNext: return "Next"
         case .onboardingStart: return "Get Started"
