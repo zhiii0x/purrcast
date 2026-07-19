@@ -79,3 +79,10 @@ private func hasOrangePixels(_ image: NSImage) -> Bool {
     #expect(hasOrangePixels(rec), "recording should be the pixel cat, not the drawn fallback")
     #expect(idle.tiffRepresentation != rec.tiffRepresentation, "states must be visually distinct")
 }
+
+@Test func illustrationLoadsFromBundle() {
+    let img = Icons.illustration(named: "cat-idle-large", height: 100)
+    #expect(img != nil)
+    #expect(img?.size.height == 100)
+    #expect(Icons.illustration(named: "no-such-art", height: 100) == nil)
+}

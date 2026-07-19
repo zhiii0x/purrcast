@@ -107,12 +107,12 @@ def make_appicon():
 
 
 def make_large(src_name: str, out_name: str, target_h: int = 480):
-    """Large transparent crop of the source art (README/marketing use)."""
+    """Large transparent crop of the source art (README/marketing + onboarding)."""
     img = crop_content(remove_border_white(Image.open(os.path.join(SRC, src_name))), pad=12)
     scale = target_h / img.height
     img = img.resize((max(1, round(img.width * scale)), target_h), Image.LANCZOS)
-    out = os.path.join(OUT_ASSETS, out_name)
-    img.save(out)
+    for out_dir in (OUT_ASSETS, OUT_RES):
+        img.save(os.path.join(out_dir, out_name))
     print(f"{out_name}: {img.width}x{img.height}")
 
 

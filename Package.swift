@@ -11,7 +11,10 @@ let package = Package(
             resources: [
                 // Pixel-art tabby cat menu-bar icons (idle / recording).
                 .copy("Resources/menubar-idle.png"),
-                .copy("Resources/menubar-recording.png")
+                .copy("Resources/menubar-recording.png"),
+                // Full-size cat art for the onboarding tour.
+                .copy("Resources/cat-idle-large.png"),
+                .copy("Resources/cat-recording-large.png")
             ],
             swiftSettings: [
                 // Keep the concurrency checker relaxed for the MVP; the

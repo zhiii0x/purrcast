@@ -48,6 +48,17 @@ enum Icons {
         return img
     }
 
+    /// Full-size illustration art from the resource bundle (onboarding pages).
+    /// Returns nil instead of crashing when the bundle or file is missing.
+    static func illustration(named name: String, height: CGFloat) -> NSImage? {
+        guard let url = resourceBundle?.url(forResource: name, withExtension: "png"),
+              let img = NSImage(contentsOf: url),
+              let rep = img.representations.first else { return nil }
+        img.size = NSSize(width: height * CGFloat(rep.pixelsWide) / CGFloat(rep.pixelsHigh),
+                          height: height)
+        return img
+    }
+
     /// SPM resource bundle, resolved with the same candidates as the generated
     /// `Bundle.module` accessor but without its fatalError — a missing bundle
     /// degrades to the drawn glyphs instead of crashing the app.
