@@ -153,17 +153,19 @@ struct SettingsView: View {
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
             }
-            HStack(spacing: 12) {
-                Button(L10n.t(.obReplay)) { OnboardingWindowController.shared.show() }
-                    .controlSize(.small)
-                // No update infrastructure yet — a local build IS the latest, so
-                // the button truthfully reports up-to-date; autoCheckUpdates
-                // persists for future wiring.
-                Button(L10n.t(.checkUpdate)) { checkedForUpdates = true }
-                    .controlSize(.small)
-                if checkedForUpdates {
-                    Text(L10n.t(.upToDate))
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
+            VStack(spacing: 8) {
+                HStack(spacing: 12) {
+                    Button(L10n.t(.obReplay)) { OnboardingWindowController.shared.show() }
+                        .controlSize(.small)
+                    // No update infrastructure yet — a local build IS the latest, so
+                    // the button truthfully reports up-to-date; autoCheckUpdates
+                    // persists for future wiring.
+                    Button(L10n.t(.checkUpdate)) { checkedForUpdates = true }
+                        .controlSize(.small)
+                    if checkedForUpdates {
+                        Text(L10n.t(.upToDate))
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
                 }
                 Toggle(L10n.t(.autoCheckUpdate), isOn: $prefs.autoCheckUpdates)
                     .toggleStyle(.checkbox).font(.system(size: 11))
