@@ -20,6 +20,7 @@ import Carbon.HIToolbox
     #expect(p.resolvedSaveDirectory.path.hasSuffix("Movies/Purrcast"))
     #expect(p.countdownBeforeRecording)
     #expect(p.autoCheckUpdates)
+    #expect(!p.hasSeenOnboarding)
 }
 
 @Test func preferencesRoundTrip() {
@@ -36,6 +37,7 @@ import Carbon.HIToolbox
                                   carbonModifiers: UInt32(cmdKey | shiftKey))
     p1.countdownBeforeRecording = false
     p1.autoCheckUpdates = false
+    p1.hasSeenOnboarding = true
     let p2 = Preferences(defaults: UserDefaults(suiteName: name)!)
     #expect(p2.fps == 30)
     #expect(!p2.captureMicrophone)
@@ -47,6 +49,7 @@ import Carbon.HIToolbox
     #expect(p2.recordHotKey.keyCode == UInt32(kVK_ANSI_S))
     #expect(!p2.countdownBeforeRecording)
     #expect(!p2.autoCheckUpdates)
+    #expect(p2.hasSeenOnboarding)
 }
 
 @Test func resetZoomDefaults() {

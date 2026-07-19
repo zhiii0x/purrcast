@@ -95,6 +95,7 @@ final class Preferences: ObservableObject {
         static let showPanelAfterStop = "showPanelAfterStop"
         static let countdown = "countdownBeforeRecording"
         static let autoCheckUpdates = "autoCheckUpdates"
+        static let hasSeenOnboarding = "hasSeenOnboarding"
     }
 
     @Published var fps: Int { didSet { defaults.set(fps, forKey: K.fps) } }
@@ -110,6 +111,7 @@ final class Preferences: ObservableObject {
     @Published var showPanelAfterStop: Bool { didSet { defaults.set(showPanelAfterStop, forKey: K.showPanelAfterStop) } }
     @Published var countdownBeforeRecording: Bool { didSet { defaults.set(countdownBeforeRecording, forKey: K.countdown) } }
     @Published var autoCheckUpdates: Bool { didSet { defaults.set(autoCheckUpdates, forKey: K.autoCheckUpdates) } }
+    @Published var hasSeenOnboarding: Bool { didSet { defaults.set(hasSeenOnboarding, forKey: K.hasSeenOnboarding) } }
 
     /// Prefer `Preferences.shared` in production code; this initializer exists so
     /// tests can inject an isolated `UserDefaults` suite.
@@ -128,6 +130,7 @@ final class Preferences: ObservableObject {
         showPanelAfterStop = defaults.object(forKey: K.showPanelAfterStop) as? Bool ?? true
         countdownBeforeRecording = defaults.object(forKey: K.countdown) as? Bool ?? true
         autoCheckUpdates = defaults.object(forKey: K.autoCheckUpdates) as? Bool ?? true
+        hasSeenOnboarding = defaults.object(forKey: K.hasSeenOnboarding) as? Bool ?? false
     }
 
     /// Effective output folder — defaults to ~/Movies/Purrcast.
