@@ -94,7 +94,7 @@ struct OnboardingView: View {
                 .padding(EdgeInsets(top: 20, leading: 36, bottom: 8, trailing: 36))
             bottomBar
         }
-        .frame(width: 520, height: 420)
+        .frame(width: 520, height: 340)
     }
 
     @ViewBuilder private var content: some View {
