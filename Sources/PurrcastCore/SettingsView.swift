@@ -154,6 +154,8 @@ struct SettingsView: View {
                 }
             }
             HStack(spacing: 12) {
+                Button(L10n.t(.obReplay)) { OnboardingWindowController.shared.show() }
+                    .controlSize(.small)
                 // No update infrastructure yet — a local build IS the latest, so
                 // the button truthfully reports up-to-date; autoCheckUpdates
                 // persists for future wiring.

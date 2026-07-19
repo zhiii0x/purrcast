@@ -47,6 +47,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SettingsWindowController.shared.show()
         }
 
+        // Debug hook: force the onboarding tour open on launch (UI inspection).
+        // First launch: show it for real. Suppressed under AUTOSTART so e2e
+        // capture runs stay deterministic.
+        let env = ProcessInfo.processInfo.environment
+        if env["PURRCAST_OPEN_ONBOARDING"] != nil
+            || (!Preferences.shared.hasSeenOnboarding && env["PURRCAST_AUTOSTART"] == nil) {
+            OnboardingWindowController.shared.show()
+        }
+
         if ProcessInfo.processInfo.environment["PURRCAST_AUTOSTART"] != nil {
             NSLog("[Purrcast] AUTOSTART — record for 8s then finalize and quit")
             let region = ProcessInfo.processInfo.environment["PURRCAST_REGION"]
