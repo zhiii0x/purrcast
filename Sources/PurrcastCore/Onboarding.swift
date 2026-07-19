@@ -56,9 +56,20 @@ final class OnboardingWindowController {
             w.center()
             window = w
             // Closing — via Get Started OR the close button — marks the tour seen.
+            // The window is then destroyed (deferred one hop: releasing it inside
+            // its own willClose is unsafe): dropping the SwiftUI tree cancels the
+            // permissions-page poll, and the next show() starts fresh from page one.
             closeObserver = NotificationCenter.default.addObserver(
-                forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+                forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
                 Preferences.shared.hasSeenOnboarding = true
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if let obs = self.closeObserver {
+                        NotificationCenter.default.removeObserver(obs)
+                    }
+                    self.closeObserver = nil
+                    self.window = nil
+                }
             }
         }
         window?.title = L10n.t(.onboardingTitle)
