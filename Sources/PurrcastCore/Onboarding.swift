@@ -100,12 +100,12 @@ struct OnboardingView: View {
     @ViewBuilder private var content: some View {
         switch page {
         case .welcome:
-            pageLayout(art: "cat-idle-large", artHeight: 110,
+            pageLayout(art: "cat-idle-large", artHeight: 72,
                        body: L10n.t(.obWelcomeBody))
         case .permissions:
             PermissionsPageView()
         case .recording:
-            pageLayout(art: "cat-recording-large", artHeight: 96,
+            pageLayout(art: "cat-recording-large", artHeight: 72,
                        body: L10n.t(.obRecordBody, prefs.recordHotKey.display))
         case .zoom:
             pageLayout(badge: prefs.manualZoomHotKey.display,
