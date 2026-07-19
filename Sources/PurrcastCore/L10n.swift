@@ -38,6 +38,7 @@ enum L10n {
         case renderButton, noKeyframes, segmentToEnd
         case playPauseHint, noSelection
         case countdownToggle
+        case deleteSegment
     }
 
     /// Translate using the current preference (formats args if given).
@@ -147,6 +148,7 @@ enum L10n {
         case .playPauseHint: return "空白鍵 播放/暫停 · 點時間軸跳播"
         case .noSelection: return "點時間軸色塊選取段落"
         case .countdownToggle: return "開始前倒數 3 秒"
+        case .deleteSegment: return "刪除這個 zoom 點(⌫)"
         }
     }
 
@@ -205,6 +207,7 @@ enum L10n {
         case .playPauseHint: return "Space to play/pause · click the timeline to seek"
         case .noSelection: return "Click a timeline block to select a segment"
         case .countdownToggle: return "Count down 3s before starting"
+        case .deleteSegment: return "Delete this zoom point (⌫)"
         }
     }
 }

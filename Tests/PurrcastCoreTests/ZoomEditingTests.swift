@@ -257,3 +257,59 @@ private func click(_ t: Double, enabled: Bool? = nil, scale: Double? = nil,
     let tracks = try await AVURLAsset(url: mp4).loadTracks(withMediaType: .video)
     #expect(!tracks.isEmpty)
 }
+
+@Test func removingClickSegmentDeletesItsKeyframe() {
+    let kfs = [click(1.0), click(2.0), click(3.0)]
+    let segs = ZoomEditorModel.pair(kfs, defaultScale: 1.6, defaultHold: 1.8)
+    let out = ZoomEditorModel.removing(segment: segs[1], from: kfs)
+    #expect(out.map(\.time) == [1.0, 3.0])
+    // 重新配對後索引重建,剩餘段落時間不變
+    let repaired = ZoomEditorModel.pair(out, defaultScale: 1.6, defaultHold: 1.8)
+    #expect(repaired.map(\.start) == [1.0, 3.0])
+    #expect(repaired.map(\.id) == [0, 1])
+}
+
+@Test func removingManualSegmentDeletesZinAndZout() {
+    let kfs = [
+        click(0.5),
+        ClickLogger.Keyframe(time: 1.0, x: 0.5, y: 0.5, kind: "zin"),
+        ClickLogger.Keyframe(time: 5.0, x: 0.5, y: 0.5, kind: "zout"),
+        click(7.0),
+    ]
+    let segs = ZoomEditorModel.pair(kfs, defaultScale: 1.6, defaultHold: 1.8)
+    let manual = segs.first { $0.kind == .manual }!
+    let out = ZoomEditorModel.removing(segment: manual, from: kfs)
+    #expect(out.map(\.time) == [0.5, 7.0])
+    #expect(out.allSatisfy { $0.kind == "click" })
+}
+
+@Test func removingUnclosedManualSegmentDeletesOnlyItsZin() {
+    let kfs = [click(0.5),
+               ClickLogger.Keyframe(time: 2.0, x: 0.5, y: 0.5, kind: "zin")]
+    let segs = ZoomEditorModel.pair(kfs, defaultScale: 1.6, defaultHold: 1.8)
+    let manual = segs.first { $0.kind == .manual }!
+    let out = ZoomEditorModel.removing(segment: manual, from: kfs)
+    #expect(out.map(\.time) == [0.5])
+}
+
+@MainActor
+@Test func deleteSelectedSegmentPersistsToSidecar() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let model = ZoomEditorModel(recording: dir.appendingPathComponent("r.mov"))
+    try JSONEncoder().encode([click(1.0), click(2.0), click(3.0)])
+        .write(to: model.sidecarURL)
+    model.load()
+    #expect(model.segments.count == 3)
+
+    model.selectedSegmentID = model.segments[1].id
+    model.deleteSelectedSegment()
+    #expect(model.segments.map(\.start) == [1.0, 3.0])
+    #expect(model.selectedSegmentID == nil)
+
+    model.flushPendingSave()
+    let saved = try JSONDecoder().decode([ClickLogger.Keyframe].self,
+                                         from: Data(contentsOf: model.sidecarURL))
+    #expect(saved.map(\.time) == [1.0, 3.0])
+}
