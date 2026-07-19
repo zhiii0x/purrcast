@@ -38,6 +38,10 @@ final class ClickLogger {
     /// Captured area in global AppKit points. nil (window capture) falls back
     /// to normalizing over the cursor's screen.
     private var space: CaptureSpace?
+    /// Fired (on the main thread — both event sources deliver there) whenever
+    /// a keyframe is actually recorded: (global AppKit location, kind).
+    /// Drives the live feedback overlay; dropped clicks fire nothing.
+    var onKeyframe: ((CGPoint, String) -> Void)?
 
     func start(space: CaptureSpace? = nil) {
         keyframes.removeAll()
@@ -54,12 +58,14 @@ final class ClickLogger {
     func toggleManualZoom() {
         guard let wallStart else { return }
         let t = Date().timeIntervalSince(wallStart)
+        let loc = NSEvent.mouseLocation
         // Clamp rather than drop: zin/zout must stay paired even if the cursor
         // sits outside the captured area at toggle time.
-        let (nx, ny) = space.map { $0.normalizeClamped(NSEvent.mouseLocation) }
-            ?? normalizedCursor()
+        let (nx, ny) = space.map { $0.normalizeClamped(loc) } ?? normalizedCursor()
         manualZoomedIn.toggle()
-        keyframes.append(Keyframe(time: t, x: nx, y: ny, kind: manualZoomedIn ? "zin" : "zout"))
+        let kind = manualZoomedIn ? "zin" : "zout"
+        keyframes.append(Keyframe(time: t, x: nx, y: ny, kind: kind))
+        onKeyframe?(loc, kind)
     }
 
     /// Anchor the timeline to the first video PTS so click times line up with frames.
@@ -76,16 +82,18 @@ final class ClickLogger {
     private func record(_ event: NSEvent) {
         guard let wallStart else { return }
         let t = Date().timeIntervalSince(wallStart)
+        let loc = NSEvent.mouseLocation
         let nx: Double, ny: Double
         if let space {
             // Clicks outside the captured area would zoom the video toward
             // nothing — skip them entirely.
-            guard let n = space.normalize(NSEvent.mouseLocation) else { return }
+            guard let n = space.normalize(loc) else { return }
             (nx, ny) = n
         } else {
             (nx, ny) = normalizedCursor()
         }
         keyframes.append(Keyframe(time: t, x: nx, y: ny, kind: "click"))
+        onKeyframe?(loc, "click")
     }
 
     /// Current cursor as a top-left-origin 0...1 point on its screen.

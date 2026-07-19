@@ -85,3 +85,9 @@ private let primaryH: CGFloat = 945
     #expect(clamped.x == 1.0)
     #expect(clamped.y == 1.0)
 }
+
+@Test func feedbackBadgePinsToAreaTopRight() {
+    let origin = ZoomFeedbackOverlay.badgeOrigin(area: CGRect(x: 100, y: 50, width: 400, height: 300),
+                                                 size: CGSize(width: 48, height: 22))
+    #expect(origin == CGPoint(x: 100 + 400 - 48 - 12, y: 50 + 300 - 22 - 12))
+}

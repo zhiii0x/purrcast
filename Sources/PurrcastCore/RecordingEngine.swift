@@ -72,6 +72,9 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
     /// Timeline of click positions (seconds from recording start + normalized point)
     /// used later to drive automatic zoom.
     private let clickLogger = ClickLogger()
+    /// Live "keyframe logged" feedback — excluded from the capture filter so
+    /// the user sees it but the recording doesn't.
+    private let feedback = ZoomFeedbackOverlay()
     private var recordingStart: CMTime = .zero
 
     /// Called on the main queue whenever recording starts/stops.
@@ -92,7 +95,15 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
             if !granted { throw EngineError.screenPermissionDenied }
         }
 
-        let (filter, pixelWidth, pixelHeight, sourceRect, captureSpace) = try await resolve(target)
+        // resolve() shows the feedback overlay; anything failing between here
+        // and a running stream must tear it down again.
+        let (filter, pixelWidth, pixelHeight, sourceRect, captureSpace): (SCContentFilter, Int, Int, CGRect?, CaptureSpace?)
+        do {
+            (filter, pixelWidth, pixelHeight, sourceRect, captureSpace) = try await resolve(target)
+        } catch {
+            await MainActor.run { self.feedback.hide() }
+            throw error
+        }
 
         let config = SCStreamConfiguration()
         config.width = pixelWidth
@@ -116,9 +127,14 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         // config.microphoneCaptureDeviceID = nil  // default input device
 
         let url = Self.makeOutputURL()
-        try configureWriter(url: url, width: pixelWidth, height: pixelHeight,
-                            includeSystemAudio: wantsSystemAudio,
-                            includeMicrophone: wantsMicrophone)
+        do {
+            try configureWriter(url: url, width: pixelWidth, height: pixelHeight,
+                                includeSystemAudio: wantsSystemAudio,
+                                includeMicrophone: wantsMicrophone)
+        } catch {
+            await MainActor.run { self.feedback.hide() }
+            throw error
+        }
         outputURL = url
         loggedFailure = false
         debugLog("start: \(pixelWidth)x\(pixelHeight) -> \(url.lastPathComponent)")
@@ -133,9 +149,26 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         }
         self.stream = stream
 
-        try await stream.startCapture()
+        do {
+            try await stream.startCapture()
+        } catch {
+            await MainActor.run { self.feedback.hide() }
+            throw error
+        }
 
         clickLogger.start(space: captureSpace)
+        await MainActor.run {
+            let overlay = self.feedback
+            self.clickLogger.onKeyframe = { point, kind in
+                MainActor.assumeIsolated {
+                    switch kind {
+                    case "zin": overlay.setBadge(scale: Preferences.shared.zoomScale)
+                    case "zout": overlay.setBadge(scale: nil)
+                    default: overlay.ripple(at: point)
+                    }
+                }
+            }
+        }
 
         // Manual-zoom hotkey during recording (default ⌃⌥Z, user-configurable).
         // Note: stays registered while recording — capturing a new shortcut in
@@ -168,27 +201,41 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
             let primaryHeight = await MainActor.run { NSScreen.screens.first?.frame.height ?? 0 }
             let area = RegionMath.appKitRect(fromCG: filter.contentRect,
                                              primaryHeight: primaryHeight)
-            let intersectsAnyScreen = await MainActor.run {
-                NSScreen.screens.contains { $0.frame.intersects(area) }
+            // A window filter only captures the picked window, so the feedback
+            // overlay is invisible to the recording without any exclusion.
+            let onScreen = await MainActor.run { () -> Bool in
+                guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(area) })
+                else { return false }
+                feedback.show(screenFrame: screen.frame, area: area)
+                return true
             }
             debugLog("resolve window: \(filter.contentRect) scale=\(scale) area=\(area) -> \(w)x\(h)")
-            return (filter, w, h, nil,
-                    intersectsAnyScreen ? CaptureSpace(area: area) : nil)
+            return (filter, w, h, nil, onScreen ? CaptureSpace(area: area) : nil)
 
         case .region(let rect):
-            let content = try await SCShareableContent.excludingDesktopWindows(
-                false, onScreenWindowsOnly: false)
             let screens = await screensSnapshot()
-            let displayInfos = content.displays.map {
-                RegionMath.Display(id: UInt32($0.displayID), frame: $0.frame)
+            // Display bounds via CoreGraphics (not SCK) so the overlay can be
+            // shown BEFORE SCShareableContent enumerates windows — it must be
+            // on screen at fetch time to be excludable from the filter.
+            let displayInfos = screens.map {
+                RegionMath.Display(id: $0.id, frame: CGDisplayBounds(CGDirectDisplayID($0.id)))
             }
             guard let resolved = RegionMath.resolve(rect: rect, screens: screens,
                                                     displays: displayInfos,
                                                     primaryHeight: screens.first?.frame.height ?? 0),
-                  let display = content.displays.first(where: {
-                      UInt32($0.displayID) == resolved.displayID
-                  }) else { throw EngineError.noDisplay }
-            let filter = SCContentFilter(display: display, excludingWindows: [])
+                  let screenFrame = screens.first(where: { $0.id == resolved.displayID })?.frame
+            else { throw EngineError.noDisplay }
+            let overlayNumber = await MainActor.run { () -> Int? in
+                feedback.show(screenFrame: screenFrame, area: resolved.clipped)
+                return feedback.windowNumber
+            }
+            let content = try await SCShareableContent.excludingDesktopWindows(
+                false, onScreenWindowsOnly: false)
+            guard let display = content.displays.first(where: {
+                UInt32($0.displayID) == resolved.displayID
+            }) else { throw EngineError.noDisplay }
+            let filter = SCContentFilter(display: display,
+                                         excludingWindows: overlayWindows(in: content, number: overlayNumber))
             let w = evenDown(resolved.sourceRect.width * resolved.scale)
             let h = evenDown(resolved.sourceRect.height * resolved.scale)
             debugLog("resolve region: appkit=\(rect) display=\(resolved.displayID) sourceRect=\(resolved.sourceRect) scale=\(resolved.scale) -> \(w)x\(h)")
@@ -196,25 +243,37 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
                     CaptureSpace(area: resolved.clipped))
 
         case .fullScreen(let anchor):
-            let content = try await SCShareableContent.excludingDesktopWindows(
-                false, onScreenWindowsOnly: false)
             let screens = await screensSnapshot()
             // The display containing the trigger-time anchor — "the screen I
             // was on when I hit record" — not whichever SCK lists first.
-            let screen = anchor.flatMap { pt in
+            guard let screen = anchor.flatMap({ pt in
                 screens.first { NSMouseInRect(pt, $0.frame, false) }
-            } ?? screens.first
-            guard let screen,
-                  let display = content.displays.first(where: {
-                      UInt32($0.displayID) == screen.id
-                  }) ?? content.displays.first else { throw EngineError.noDisplay }
-            let filter = SCContentFilter(display: display, excludingWindows: [])
+            }) ?? screens.first else { throw EngineError.noDisplay }
+            let overlayNumber = await MainActor.run { () -> Int? in
+                feedback.show(screenFrame: screen.frame, area: screen.frame)
+                return feedback.windowNumber
+            }
+            let content = try await SCShareableContent.excludingDesktopWindows(
+                false, onScreenWindowsOnly: false)
+            guard let display = content.displays.first(where: {
+                UInt32($0.displayID) == screen.id
+            }) ?? content.displays.first else { throw EngineError.noDisplay }
+            let filter = SCContentFilter(display: display,
+                                         excludingWindows: overlayWindows(in: content, number: overlayNumber))
             let scale = screen.scale
             let w = evenDown(CGFloat(display.width) * scale)
             let h = evenDown(CGFloat(display.height) * scale)
             debugLog("resolve fullScreen: display=\(display.displayID) scale=\(scale) -> \(w)x\(h)")
             return (filter, w, h, nil, CaptureSpace(area: screen.frame))
         }
+    }
+
+    /// The feedback overlay's SCWindow (as a list for the filter API); empty
+    /// when the overlay is hidden or SCK didn't see it — capture then simply
+    /// includes the ripples instead of failing.
+    private func overlayWindows(in content: SCShareableContent, number: Int?) -> [SCWindow] {
+        guard let number else { return [] }
+        return content.windows.filter { $0.windowID == UInt32(number) }
     }
 
     private func screensSnapshot() async -> [RegionMath.Screen] {
@@ -236,6 +295,10 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         isRecording = false
         recordingStartDate = nil
         zoomHotKey = nil   // unregister the manual-zoom hotkey
+        await MainActor.run {
+            self.feedback.hide()
+            self.clickLogger.onKeyframe = nil
+        }
 
         try? await stream?.stopCapture()
         stream = nil

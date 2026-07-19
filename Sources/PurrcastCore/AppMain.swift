@@ -57,7 +57,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     menuBar.triggerStartForDebug()
                 }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 9.0) {
+            // PURRCAST_AUTOSTOP_AFTER (seconds, default 9) — e2e runs stretch
+            // this when SCShareableContent is slow to hand the stream over.
+            let stopAfter = ProcessInfo.processInfo.environment["PURRCAST_AUTOSTOP_AFTER"]
+                .flatMap(Double.init) ?? 9.0
+            DispatchQueue.main.asyncAfter(deadline: .now() + stopAfter) {
                 menuBar.stopIfRecording {
                     NSApp.terminate(nil)
                 }
