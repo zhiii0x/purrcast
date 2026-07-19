@@ -71,6 +71,14 @@ private let primaryH: CGFloat = 945
     #expect(space.normalize(CGPoint(x: 0, y: 0)) == nil)
 }
 
+@Test func appKitRectFlipIsCorrectAndInvolutive() {
+    // Built-in display: CG (-903, 945, 1280, 832) <-> AppKit (-903, -832, 1280, 832).
+    let cg = CGRect(x: -903, y: 945, width: 1280, height: 832)
+    let appKit = RegionMath.appKitRect(fromCG: cg, primaryHeight: primaryH)
+    #expect(appKit == CGRect(x: -903, y: -832, width: 1280, height: 832))
+    #expect(RegionMath.appKitRect(fromCG: appKit, primaryHeight: primaryH) == cg)
+}
+
 @Test func captureSpaceClampsForManualZoom() {
     let space = CaptureSpace(area: CGRect(x: 0, y: 0, width: 100, height: 100))
     let clamped = space.normalizeClamped(CGPoint(x: 500, y: -50))

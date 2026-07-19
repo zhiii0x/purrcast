@@ -26,6 +26,13 @@ enum RegionMath {
         let clipped: CGRect      // AppKit global rect actually captured
     }
 
+    /// CG global rect (top-left origin, `SCContentFilter.contentRect` /
+    /// `CGDisplayBounds` space) -> AppKit global rect. The flip is involutive.
+    static func appKitRect(fromCG rect: CGRect, primaryHeight: CGFloat) -> CGRect {
+        CGRect(x: rect.minX, y: primaryHeight - rect.maxY,
+               width: rect.width, height: rect.height)
+    }
+
     /// Maps a global AppKit-points rect onto the single display that owns the
     /// largest part of it. The rect is clipped to that screen, so a selection
     /// straddling two displays captures its bigger side instead of failing.
