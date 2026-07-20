@@ -18,11 +18,14 @@ final class CountdownController: ObservableObject {
 
     var isActive: Bool { panel != nil }
 
+    /// `screen` is where the countdown appears — pass the display about to be
+    /// recorded so the user is looking at the right place when capture starts.
     func begin(seconds: Int = 3,
+               on screen: NSScreen? = nil,
                onFinish: @escaping () -> Void,
                onCancel: @escaping () -> Void = {}) {
         teardown()   // defensive
-        guard let screen = NSScreen.main else { onFinish(); return }
+        guard let screen = screen ?? NSScreen.main else { onFinish(); return }
         self.onFinish = onFinish
         self.onCancel = onCancel
         count = seconds

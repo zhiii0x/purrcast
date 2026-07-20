@@ -19,7 +19,9 @@ final class MenuBarController {
 
     init() {
         panel = PanelController(actions: PanelActions(
-            recordFullScreen: { [weak self] in self?.beginRecording(.fullScreen) },
+            recordFullScreen: { [weak self] in
+                self?.beginRecording(.fullScreen(anchor: NSEvent.mouseLocation))
+            },
             recordWindow: { [weak self] in self?.pickWindowAndRecord() },
             recordRegion: { [weak self] in self?.pickRegionAndRecord() },
             openZoomEditor: { [weak self] url in
@@ -128,7 +130,7 @@ final class MenuBarController {
         if engine.isRecording {
             stopRecording()
         } else {
-            beginRecording(.fullScreen)
+            beginRecording(.fullScreen(anchor: NSEvent.mouseLocation))
         }
     }
 
@@ -136,9 +138,32 @@ final class MenuBarController {
         guard !busy, !engine.isRecording, !countdown.isActive else { return }
         panel.close()
         if useCountdown && Preferences.shared.countdownBeforeRecording {
-            countdown.begin(onFinish: { [weak self] in self?.startEngine(target) })
+            countdown.begin(on: Self.screen(for: target),
+                            onFinish: { [weak self] in self?.startEngine(target) })
         } else {
             startEngine(target)
+        }
+    }
+
+    /// The display a target will record — the countdown shows there.
+    static func screen(for target: CaptureTarget) -> NSScreen? {
+        switch target {
+        case .fullScreen(let anchor):
+            guard let anchor else { return NSScreen.screens.first }
+            return NSScreen.screens.first { NSMouseInRect(anchor, $0.frame, false) }
+                ?? NSScreen.screens.first
+        case .region(let rect):
+            return NSScreen.screens
+                .filter { $0.frame.intersects(rect) }
+                .max { a, b in
+                    let ia = a.frame.intersection(rect), ib = b.frame.intersection(rect)
+                    return ia.width * ia.height < ib.width * ib.height
+                }
+        case .window(let filter):
+            let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+            let area = RegionMath.appKitRect(fromCG: filter.contentRect,
+                                             primaryHeight: primaryHeight)
+            return NSScreen.screens.first { $0.frame.intersects(area) }
         }
     }
 
@@ -183,7 +208,7 @@ final class MenuBarController {
 
     /// Debug hook: lets the app auto-attempt a recording on launch so the
     /// permission path can be diagnosed without a manual click.
-    func triggerStartForDebug() { beginRecording(.fullScreen, useCountdown: false) }
+    func triggerStartForDebug() { beginRecording(.fullScreen(anchor: nil), useCountdown: false) }
 
     /// Debug hook: start a region recording with a fixed rect (AppKit points).
     func debugStartRegion(_ rect: CGRect) { beginRecording(.region(rect), useCountdown: false) }
