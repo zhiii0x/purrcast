@@ -53,6 +53,9 @@ enum L10n {
         case installMoveTitle, installMoveBody, installMoveAction, installMoveLater
         case installMoveFailed, ok
         case installExistsTitle, installExistsBody, installReplace, installOpenExisting
+        case tabPermissions, permSettingsHint
+        case permTitle, permScreenNeededBody, permScreenStaleBody, permMicDeniedBody
+        case permOpenSettings, permCancel, permRecordWithoutMic
     }
 
     /// Translate using the current preference (formats args if given).
@@ -209,6 +212,19 @@ enum L10n {
             "如果你剛下載的是新版本,選「取代」;舊版會移到垃圾桶,可以還原。"
         case .installReplace: return "取代並重新開啟"
         case .installOpenExisting: return "開啟已安裝的版本"
+        case .tabPermissions: return "權限"
+        case .permSettingsHint: return
+            "螢幕錄影是必要的;麥克風只有在「錄影 ▸ 麥克風」開啟時才需要。狀態會即時更新。"
+        case .permTitle: return "還不能開始錄影"
+        case .permScreenNeededBody: return
+            "Purrcast 需要「螢幕錄影」權限。到系統設定勾選 Purrcast,然後重新啟動 Purrcast。"
+        case .permScreenStaleBody: return
+            "「螢幕錄影」已經授權,但目前沒有生效——macOS 更新或 app 重新安裝後常發生。重新啟動 Purrcast 就會恢復。"
+        case .permMicDeniedBody: return
+            "麥克風沒有授權,這次錄影不會有你的聲音(畫面和系統音效不受影響)。"
+        case .permOpenSettings: return "開啟系統設定"
+        case .permCancel: return "取消"
+        case .permRecordWithoutMic: return "不錄麥克風,繼續"
         }
     }
 
@@ -315,6 +331,19 @@ enum L10n {
             "If you just downloaded a newer version, choose Replace — the old one goes to the Trash, so it stays recoverable."
         case .installReplace: return "Replace & Relaunch"
         case .installOpenExisting: return "Open the Installed Copy"
+        case .tabPermissions: return "Permissions"
+        case .permSettingsHint: return
+            "Screen Recording is required. The microphone is only needed when Recording ▸ Microphone is on. Status updates live."
+        case .permTitle: return "Can’t start recording yet"
+        case .permScreenNeededBody: return
+            "Purrcast needs Screen Recording permission. Enable Purrcast in System Settings, then relaunch Purrcast."
+        case .permScreenStaleBody: return
+            "Screen Recording is granted but isn’t active right now — common after a macOS update or reinstalling the app. Relaunching Purrcast restores it."
+        case .permMicDeniedBody: return
+            "Microphone access is denied, so this recording won’t include your voice. Video and system audio are unaffected."
+        case .permOpenSettings: return "Open System Settings"
+        case .permCancel: return "Cancel"
+        case .permRecordWithoutMic: return "Record Without Mic"
         }
     }
 }

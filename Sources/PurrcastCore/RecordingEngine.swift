@@ -85,15 +85,13 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
     func start(target: CaptureTarget = .fullScreen(anchor: nil)) async throws {
         guard !isRecording else { return }
 
-        // Trigger / verify the Screen Recording TCC prompt up front so a denial
-        // surfaces as a clear message instead of an SCStream error mid-setup.
-        let pre = CGPreflightScreenCaptureAccess()
+        // Last-line guard only. Prompting and the countdown gate belong to the
+        // UI layer (MenuBarController.ensurePermissions), which has already run
+        // a real capture probe by the time we get here — re-requesting from
+        // down here would just stack a second dialog on top of it.
+        let pre = Permissions.preflightScreen()
         NSLog("[Purrcast] CGPreflightScreenCaptureAccess = \(pre)")
-        if !pre {
-            let granted = CGRequestScreenCaptureAccess()
-            NSLog("[Purrcast] CGRequestScreenCaptureAccess = \(granted)")
-            if !granted { throw EngineError.screenPermissionDenied }
-        }
+        guard pre else { throw EngineError.screenPermissionDenied }
 
         // resolve() shows the feedback overlay; anything failing between here
         // and a running stream must tear it down again.

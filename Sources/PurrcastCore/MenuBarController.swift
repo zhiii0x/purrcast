@@ -137,12 +137,76 @@ final class MenuBarController {
     private func beginRecording(_ target: CaptureTarget, useCountdown: Bool = true) {
         guard !busy, !engine.isRecording, !countdown.isActive else { return }
         panel.close()
-        if useCountdown && Preferences.shared.countdownBeforeRecording {
-            countdown.begin(on: Self.screen(for: target),
-                            onFinish: { [weak self] in self?.startEngine(target) })
-        } else {
-            startEngine(target)
+
+        // Settle permissions BEFORE the 3-2-1: counting a user down and then
+        // telling them the recording can't start is the worst possible order,
+        // and a stale grant would otherwise only surface as a failed capture.
+        // `busy` holds the door shut for the duration of the probe.
+        busy = true
+        Task {
+            let allowed = await self.ensurePermissions()
+            self.busy = false
+            guard allowed else { return }
+            if useCountdown && Preferences.shared.countdownBeforeRecording {
+                self.countdown.begin(on: Self.screen(for: target),
+                                     onFinish: { [weak self] in self?.startEngine(target) })
+            } else {
+                self.startEngine(target)
+            }
         }
+    }
+
+    /// Returns false when the recording must not start. The microphone never
+    /// blocks — a denied mic costs one audio track, so we warn and continue.
+    private func ensurePermissions() async -> Bool {
+        switch Permissions.screenGate(await Permissions.currentScreenState()) {
+        case .needsGrant:
+            Permissions.requestScreen()   // no-op unless still undetermined
+            presentPermissionAlert(message: L10n.t(.permScreenNeededBody),
+                                   actionTitle: L10n.t(.permOpenSettings),
+                                   dismissTitle: L10n.t(.permCancel)) {
+                Permissions.openPrivacyPane(.screenCapture)
+            }
+            return false
+        case .needsRelaunch:
+            presentPermissionAlert(message: L10n.t(.permScreenStaleBody),
+                                   actionTitle: L10n.t(.obRelaunch),
+                                   dismissTitle: L10n.t(.permCancel)) {
+                Relaunch.perform()
+            }
+            return false
+        case .ready:
+            break
+        }
+
+        switch Permissions.micGate(wantsMic: Preferences.shared.captureMicrophone,
+                                   status: Permissions.micStatus) {
+        case .shouldRequest:
+            await Permissions.requestMic()
+        case .warnUnavailable:
+            presentPermissionAlert(message: L10n.t(.permMicDeniedBody),
+                                   actionTitle: L10n.t(.permOpenSettings),
+                                   dismissTitle: L10n.t(.permRecordWithoutMic)) {
+                Permissions.openPrivacyPane(.microphone)
+            }
+        case .ready, .notNeeded:
+            break
+        }
+        return true
+    }
+
+    /// Accessory-app alerts are invisible unless the app is activated first.
+    private func presentPermissionAlert(message: String, actionTitle: String,
+                                        dismissTitle: String,
+                                        action: @escaping () -> Void) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L10n.t(.permTitle)
+        alert.informativeText = message
+        alert.addButton(withTitle: actionTitle)
+        alert.addButton(withTitle: dismissTitle)
+        if alert.runModal() == .alertFirstButtonReturn { action() }
     }
 
     /// The display a target will record — the countdown shows there.

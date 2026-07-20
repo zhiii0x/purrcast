@@ -56,6 +56,7 @@ struct SettingsView: View {
             recordingTab.tabItem { Text(L10n.t(.tabRecording)) }
             zoomTab.tabItem { Text(L10n.t(.tabZoom)) }
             shortcutsTab.tabItem { Text(L10n.t(.tabShortcuts)) }
+            permissionsTab.tabItem { Text(L10n.t(.tabPermissions)) }
             aboutTab.tabItem { Text(L10n.t(.tabAbout)) }
         }
         .frame(width: 480, height: 260)
@@ -98,6 +99,26 @@ struct SettingsView: View {
             Toggle(L10n.t(.countdownToggle), isOn: $prefs.countdownBeforeRecording)
         }
         .formStyle(.grouped)
+    }
+
+    /// Same rows as the onboarding page, minus the first-run prompting — here
+    /// the user came to look, not to be interrupted.
+    private var permissionsTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.t(.permSettingsHint))
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            PermissionRowsView()
+            Spacer()
+            HStack {
+                Spacer()
+                Button(L10n.t(.obReplay)) { OnboardingWindowController.shared.show() }
+                    .controlSize(.small)
+                Button(L10n.t(.obRelaunch)) { Relaunch.perform() }
+                    .controlSize(.small)
+            }
+        }
+        .padding(20)
     }
 
     private var zoomTab: some View {
