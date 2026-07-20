@@ -11,6 +11,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var captureObservers: [NSObjectProtocol] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // A translocated copy can never keep its Screen Recording grant, so deal
+        // with that before the onboarding tour asks the user to grant one.
+        // Skipped under the e2e hooks (dev builds are never translocated).
+        if ProcessInfo.processInfo.environment["PURRCAST_AUTOSTART"] == nil,
+           InstallLocationPrompt.runIfNeeded() {
+            return   // relaunching from /Applications
+        }
+
         let menuBar = MenuBarController()
         self.menuBar = menuBar
 

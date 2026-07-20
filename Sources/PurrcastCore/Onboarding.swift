@@ -30,10 +30,10 @@ enum Relaunch {
         return "sleep 0.5; /usr/bin/open -n '\(escaped)'"
     }
 
-    static func perform() {
+    static func perform(bundlePath: String = Bundle.main.bundlePath) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", command(bundlePath: Bundle.main.bundlePath)]
+        p.arguments = ["-c", command(bundlePath: bundlePath)]
         try? p.run()
         NSApp.terminate(nil)
     }

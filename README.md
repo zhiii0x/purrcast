@@ -44,7 +44,7 @@ Existing <code>~/Movies/ScreenMac</code> recordings move to <code>~/Movies/Purrc
 
 ## Quickstart
 
-1. **[Download the latest `.dmg`](https://github.com/zhiii0x/purrcast/releases/latest)** → open it → drag **Purrcast** into Applications.
+1. **[Download the latest `.dmg`](https://github.com/zhiii0x/purrcast/releases/latest)** → open it → drag **Purrcast** into Applications. Don't run it straight from the disk image: macOS then runs downloaded apps from a randomly-named temporary copy, and a Screen Recording grant made there is thrown away on the next launch. (Purrcast notices and offers to move itself.)
 2. Launch **Purrcast** — it lives in your menu bar. Click the cat icon to open the panel, or press **`⌥⌘R`** from anywhere to start recording the full screen.
 3. On your first recording, macOS asks for **Screen Recording** and **Microphone**. Grant both, then **quit and relaunch Purrcast** — Screen Recording permission only takes effect after a restart.
 
@@ -212,7 +212,7 @@ open -n build/Purrcast.app --args --check-permission --out /tmp/perm.txt && cat 
 
 ## 快速開始
 
-1. **[下載最新的 `.dmg`](https://github.com/zhiii0x/purrcast/releases/latest)** → 打開 → 把 **Purrcast** 拖進 Applications。
+1. **[下載最新的 `.dmg`](https://github.com/zhiii0x/purrcast/releases/latest)** → 打開 → 把 **Purrcast** 拖進 Applications。請不要直接從磁碟映像檔執行：macOS 會把下載來的 app 放到一個每次都不同的臨時位置執行,在那裡給的螢幕錄影授權下次開啟就會失效。(Purrcast 偵測到這個狀況時會主動提醒並幫你搬家。)
 2. 啟動 **Purrcast**——它住在選單列。點選貓咪圖示打開面板，或在任何地方按下 **`⌥⌘R`** 直接開始錄製全螢幕。
 3. 第一次錄影時，macOS 會要求**螢幕錄製**與**麥克風**權限。兩個都同意後，**結束並重新啟動 Purrcast**——螢幕錄製權限要重新啟動後才會生效。
 
