@@ -44,6 +44,7 @@ enum L10n {
         case obPermissionsTitle, obPermissionsBody
         case obScreenPermission, obMicPermission
         case obStatusGranted, obStatusDenied, obStatusNotAsked
+        case obStatusChecking, obStatusStale, obStaleHint
         case obGrantScreen, obAllowMic, obRelaunch, obRelaunchHint
         case obRecordTitle, obRecordBody
         case obZoomTitle, obZoomBody
@@ -173,6 +174,9 @@ enum L10n {
         case .obStatusGranted: return "已授權"
         case .obStatusDenied: return "未授權"
         case .obStatusNotAsked: return "尚未詢問"
+        case .obStatusChecking: return "檢查中…"
+        case .obStatusStale: return "已授權但未生效"
+        case .obStaleHint: return "重新啟動後仍未生效?到系統設定把 Purrcast 關掉再開。"
         case .obGrantScreen: return "前往授權"
         case .obAllowMic: return "允許"
         case .obRelaunch: return "重新啟動 Purrcast"
@@ -259,6 +263,9 @@ enum L10n {
         case .obStatusGranted: return "Granted"
         case .obStatusDenied: return "Not granted"
         case .obStatusNotAsked: return "Not asked yet"
+        case .obStatusChecking: return "Checking…"
+        case .obStatusStale: return "Granted but not active"
+        case .obStaleHint: return "Still not active after a relaunch? Toggle Purrcast off and on in System Settings."
         case .obGrantScreen: return "Grant…"
         case .obAllowMic: return "Allow"
         case .obRelaunch: return "Relaunch Purrcast"

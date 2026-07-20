@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import AVFoundation
 import CoreGraphics
+import ScreenCaptureKit
 
 /// The six tour pages, in presentation order.
 enum OnboardingPage: Int, CaseIterable {
@@ -207,13 +208,38 @@ struct PermissionStatus {
         PermissionStatus(screen: CGPreflightScreenCaptureAccess(),
                          mic: AVCaptureDevice.authorizationStatus(for: .audio))
     }
+
+    /// Real screen-capture health, beyond the TCC database row.
+    enum ScreenState: Equatable {
+        case checking, denied, granted, stale
+    }
+
+    /// `preflight` = CGPreflightScreenCaptureAccess (the TCC row exists);
+    /// `probe` = whether an actual SCShareableContent fetch succeeded
+    /// (nil = still pending). preflight-true + probe-false is the "stale
+    /// grant" trap: the row exists but macOS refuses capture until the app
+    /// relaunches or the toggle is cycled in System Settings.
+    static func screenState(preflight: Bool, probe: Bool?) -> ScreenState {
+        guard preflight else { return .denied }
+        guard let probe else { return .checking }
+        return probe ? .granted : .stale
+    }
 }
 
-/// Interactive permissions page: live ✓/✗ rows (1s poll while visible),
-/// grant buttons, and the always-available relaunch escape hatch.
+/// Interactive permissions page: live rows (1s poll while visible), grant
+/// buttons, and the always-available relaunch escape hatch. Screen recording
+/// is verified with a REAL SCShareableContent fetch (every 3s), because the
+/// TCC row can exist while capture is refused — the "stale grant" trap.
 private struct PermissionsPageView: View {
     @State private var status = PermissionStatus.current()
+    @State private var screenProbe: Bool?
+    @State private var probing = false
+    @State private var tick = 0
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    private var screenState: PermissionStatus.ScreenState {
+        PermissionStatus.screenState(preflight: status.screen, probe: screenProbe)
+    }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -224,17 +250,26 @@ private struct PermissionsPageView: View {
                 .multilineTextAlignment(.center)
 
             VStack(spacing: 10) {
-                row(name: L10n.t(.obScreenPermission), granted: status.screen,
-                    statusText: status.screen ? L10n.t(.obStatusGranted) : L10n.t(.obStatusDenied)) {
-                    if !status.screen {
+                row(name: L10n.t(.obScreenPermission), dot: screenDotColor,
+                    statusText: screenStatusText) {
+                    switch screenState {
+                    case .denied:
                         Button(L10n.t(.obGrantScreen)) {
                             CGRequestScreenCaptureAccess()
                             openPrivacyPane("Privacy_ScreenCapture")
                         }
                         .controlSize(.small)
+                    case .stale:
+                        // The row exists — re-requesting is a no-op. Send the
+                        // user to the toggle instead.
+                        Button(L10n.t(.obGrantScreen)) { openPrivacyPane("Privacy_ScreenCapture") }
+                            .controlSize(.small)
+                    case .checking, .granted:
+                        EmptyView()
                     }
                 }
-                row(name: L10n.t(.obMicPermission), granted: status.mic == .authorized,
+                row(name: L10n.t(.obMicPermission),
+                    dot: status.mic == .authorized ? .green : Color.red.opacity(0.85),
                     statusText: micStatusText) {
                     if status.mic == .notDetermined {
                         Button(L10n.t(.obAllowMic)) {
@@ -251,13 +286,50 @@ private struct PermissionsPageView: View {
 
             Divider().padding(.horizontal, 20)
             HStack(spacing: 10) {
-                Text(L10n.t(.obRelaunchHint))
-                    .font(.footnote).foregroundStyle(.secondary)
+                Text(L10n.t(screenState == .stale ? .obStaleHint : .obRelaunchHint))
+                    .font(.footnote)
+                    .foregroundStyle(screenState == .stale ? AnyShapeStyle(.orange)
+                                                           : AnyShapeStyle(.secondary))
                 Button(L10n.t(.obRelaunch)) { Relaunch.perform() }
                     .controlSize(.small)
             }
         }
-        .onReceive(timer) { _ in status = .current() }
+        .onAppear { probeScreenCapture() }
+        .onReceive(timer) { _ in
+            status = .current()
+            tick += 1
+            if tick % 3 == 0 { probeScreenCapture() }
+        }
+    }
+
+    /// One in-flight probe at a time; result lands back on @State.
+    private func probeScreenCapture() {
+        guard !probing else { return }
+        probing = true
+        Task {
+            let ok = (try? await SCShareableContent.excludingDesktopWindows(
+                true, onScreenWindowsOnly: true)) != nil
+            screenProbe = ok
+            probing = false
+        }
+    }
+
+    private var screenDotColor: Color {
+        switch screenState {
+        case .granted: return .green
+        case .checking: return Color.gray.opacity(0.7)
+        case .stale: return .orange
+        case .denied: return Color.red.opacity(0.85)
+        }
+    }
+
+    private var screenStatusText: String {
+        switch screenState {
+        case .granted: return L10n.t(.obStatusGranted)
+        case .checking: return L10n.t(.obStatusChecking)
+        case .stale: return L10n.t(.obStatusStale)
+        case .denied: return L10n.t(.obStatusDenied)
+        }
     }
 
     private var micStatusText: String {
@@ -268,11 +340,11 @@ private struct PermissionsPageView: View {
         }
     }
 
-    private func row(name: String, granted: Bool, statusText: String,
+    private func row(name: String, dot: Color, statusText: String,
                      @ViewBuilder action: () -> some View) -> some View {
         HStack(spacing: 10) {
             Circle()
-                .fill(granted ? Color.green : Color.red.opacity(0.85))
+                .fill(dot)
                 .frame(width: 9, height: 9)
             Text(name).font(.system(size: 13, weight: .medium))
             Spacer()
