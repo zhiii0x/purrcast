@@ -50,6 +50,9 @@ enum L10n {
         case obZoomTitle, obZoomBody
         case obStudioTitle, obStudioBody
         case obDoneTitle, obDoneBody, obManualLink
+        case installMoveTitle, installMoveBody, installMoveAction, installMoveLater
+        case installMoveFailed, ok
+        case installExistsTitle, installExistsBody, installReplace, installOpenExisting
     }
 
     /// Translate using the current preference (formats args if given).
@@ -190,6 +193,22 @@ enum L10n {
         case .obDoneTitle: return "準備好了!"
         case .obDoneBody: return "隨時按 %@ 開錄、%@ 手動變焦。想重看這份導覽,到 設定 ▸ 關於。"
         case .obManualLink: return "使用手冊"
+        case .installMoveTitle: return "請先把 Purrcast 移到「應用程式」"
+        case .installMoveBody: return """
+            Purrcast 目前是從一個唯讀的臨時位置執行(macOS 的 App Translocation \
+            保護機制),這個位置每次開啟都會變。因此你在「系統設定」給的螢幕錄影權限\
+            下次開啟時就對不上,才會一直重複要求授權。
+            移到「應用程式」資料夾後就會正常記住授權。
+            """
+        case .installMoveAction: return "移到「應用程式」並重新開啟"
+        case .installMoveLater: return "稍後再說"
+        case .installMoveFailed: return "無法移到「應用程式」"
+        case .ok: return "好"
+        case .installExistsTitle: return "「應用程式」裡已經有 Purrcast"
+        case .installExistsBody: return
+            "如果你剛下載的是新版本,選「取代」;舊版會移到垃圾桶,可以還原。"
+        case .installReplace: return "取代並重新開啟"
+        case .installOpenExisting: return "開啟已安裝的版本"
         }
     }
 
@@ -279,6 +298,23 @@ enum L10n {
         case .obDoneTitle: return "You're all set!"
         case .obDoneBody: return "Press %@ to record, %@ for manual zoom. Replay this tour from Settings ▸ About."
         case .obManualLink: return "User Manual"
+        case .installMoveTitle: return "Move Purrcast to Applications first"
+        case .installMoveBody: return """
+            Purrcast is running from a read-only temporary copy (macOS App \
+            Translocation). That location changes every launch, so the Screen \
+            Recording permission you grant in System Settings never matches the \
+            next launch — which is why Purrcast keeps asking for it.
+            Moving it to your Applications folder makes the permission stick.
+            """
+        case .installMoveAction: return "Move to Applications & Relaunch"
+        case .installMoveLater: return "Not Now"
+        case .installMoveFailed: return "Couldn’t move to Applications"
+        case .ok: return "OK"
+        case .installExistsTitle: return "Purrcast is already in Applications"
+        case .installExistsBody: return
+            "If you just downloaded a newer version, choose Replace — the old one goes to the Trash, so it stays recoverable."
+        case .installReplace: return "Replace & Relaunch"
+        case .installOpenExisting: return "Open the Installed Copy"
         }
     }
 }

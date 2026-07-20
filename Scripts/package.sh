@@ -19,9 +19,14 @@ CONFIG="${CONFIG:-release}"
 DIST="$ROOT/dist"
 APP="$DIST/$APP_NAME.app"
 
-echo "▸ building ($CONFIG)…"
-swift build -c "$CONFIG" --product "$APP_NAME"
-BINDIR="$(swift build -c "$CONFIG" --product "$APP_NAME" --show-bin-path)"
+echo "▸ building ($CONFIG, universal)…"
+# Universal: macOS 15 and 26 still run on 2018+ Intel Macs, and an arm64-only
+# bundle simply refuses to launch there. Set ARCHS="" for a host-only build.
+ARCHS="${ARCHS---arch arm64 --arch x86_64}"
+# shellcheck disable=SC2086
+swift build -c "$CONFIG" $ARCHS --product "$APP_NAME"
+# shellcheck disable=SC2086
+BINDIR="$(swift build -c "$CONFIG" $ARCHS --product "$APP_NAME" --show-bin-path)"
 BIN="$BINDIR/$APP_NAME"
 
 echo "▸ assembling ${APP}…"
@@ -70,11 +75,16 @@ echo "▸ signing…"
 # executable here: the SwiftPM resource bundle is pure PNGs (no Mach-O, and not a
 # real bundle — codesign can't sign it directly), so a single app-bundle sign
 # correctly seals it as a resource AND embeds Hardened Runtime in the main binary.
-# Purrcast has no entitlements file (no sandboxed/restricted capabilities to
-# declare beyond the Info.plist usage-description keys), so no --entitlements flag.
+# Hardened Runtime gates microphone/camera behind resource-access entitlements —
+# without Purrcast.entitlements the runtime denies them even after the user says
+# yes to the TCC prompt.
+ENTS="$ROOT/Scripts/Purrcast.entitlements"
 if [ -n "${SIGN_IDENTITY:-}" ]; then
-    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP"
+    codesign --force --options runtime --timestamp \
+        --entitlements "$ENTS" --sign "$SIGN_IDENTITY" "$APP"
     codesign --verify --strict --verbose=2 "$APP"
+    codesign -d --entitlements - --xml "$APP" 2>/dev/null \
+        | grep -q audio-input || { echo "✗ ERROR: mic entitlement missing"; exit 1; }
     # guard: get-task-allow must be absent or notarization rejects the build
     if codesign -d --entitlements - --xml "$APP/Contents/MacOS/$APP_NAME" 2>/dev/null | grep -q get-task-allow; then
         echo "✗ ERROR: get-task-allow present — would fail notarization"; exit 1
