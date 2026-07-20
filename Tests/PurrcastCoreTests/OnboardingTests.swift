@@ -21,10 +21,10 @@ import Foundation
 
 @Test func screenStateMapsPreflightAndProbe() {
     // preflight=false 一律未授權(probe 結果無關)
-    #expect(PermissionStatus.screenState(preflight: false, probe: nil) == .denied)
-    #expect(PermissionStatus.screenState(preflight: false, probe: false) == .denied)
+    #expect(Permissions.screenState(preflight: false, probe: nil) == .denied)
+    #expect(Permissions.screenState(preflight: false, probe: false) == .denied)
     // preflight=true:等 probe、真的能擷取、或「已授權但未生效」的 stale 陷阱
-    #expect(PermissionStatus.screenState(preflight: true, probe: nil) == .checking)
-    #expect(PermissionStatus.screenState(preflight: true, probe: true) == .granted)
-    #expect(PermissionStatus.screenState(preflight: true, probe: false) == .stale)
+    #expect(Permissions.screenState(preflight: true, probe: nil) == .checking)
+    #expect(Permissions.screenState(preflight: true, probe: true) == .granted)
+    #expect(Permissions.screenState(preflight: true, probe: false) == .stale)
 }
