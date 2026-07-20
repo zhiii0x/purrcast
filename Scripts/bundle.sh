@@ -10,7 +10,7 @@ cd "${ROOT}"
 APP="build/Purrcast.app"
 BIN_NAME="Purrcast"
 BUNDLE_ID="nono.today.purrcast"
-VERSION="0.3.2"
+VERSION="0.1.0"
 
 echo ">> Building (release)..."
 swift build -c release
@@ -70,8 +70,9 @@ ENTS="${ROOT}/Scripts/Purrcast.entitlements"
 if security find-identity -v -p codesigning 2>/dev/null | grep -q "${SIGN_ID}"; then
     echo ">> Signing with release identity: ${SIGN_ID}"
     # Same flags as package.sh (hardened runtime + entitlements, no --deep) so a
-    # dev build behaves like a shipping one — the missing microphone entitlement
-    # in 0.3.0 survived precisely because dev builds were signed more loosely.
+    # dev build behaves like a shipping one. Signing dev builds more loosely is
+    # how a missing microphone entitlement once stayed hidden until release:
+    # without Hardened Runtime the dev build wasn't subject to it.
     codesign --force --options runtime --entitlements "${ENTS}" \
              --sign "${SIGN_ID}" "${APP}"
 else

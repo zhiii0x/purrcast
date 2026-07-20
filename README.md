@@ -127,7 +127,7 @@ Scripts/package.sh                             # -> dist/Purrcast.app
 
 # Developer-ID signed + notarized + stapled, styled DMG:
 SIGN_IDENTITY="Developer ID Application: ..." NOTARY_PROFILE=... \
-MAKE_DMG=1 VERSION=0.2.0 Scripts/package.sh    # -> dist/Purrcast-0.2.0.dmg
+MAKE_DMG=1 VERSION=0.1.0 Scripts/package.sh    # -> dist/Purrcast-0.1.0.dmg
 ```
 
 `Scripts/make-icons.py` builds the app icon, `Scripts/make-dmg.sh` the styled
@@ -308,7 +308,7 @@ Scripts/package.sh                             # -> dist/Purrcast.app
 
 # Developer-ID 簽章 + 公證 + staple、含美化的 DMG：
 SIGN_IDENTITY="Developer ID Application: ..." NOTARY_PROFILE=... \
-MAKE_DMG=1 VERSION=0.2.0 Scripts/package.sh    # -> dist/Purrcast-0.2.0.dmg
+MAKE_DMG=1 VERSION=0.1.0 Scripts/package.sh    # -> dist/Purrcast-0.1.0.dmg
 ```
 
 `Scripts/make-icons.py` 產生 app 圖示、`Scripts/make-dmg.sh` 產生美化的安裝 DMG、`Scripts/make-readme-assets.swift` 算出上面這些圖片。
