@@ -13,7 +13,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="Purrcast"
 BUNDLE_ID="nono.today.purrcast"
-VERSION="${VERSION:-0.3.1}"
+VERSION="${VERSION:-0.3.2}"
 BUILD_NUM="${BUILD_NUM:-1}"
 CONFIG="${CONFIG:-release}"
 DIST="$ROOT/dist"

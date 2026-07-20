@@ -10,7 +10,7 @@ cd "${ROOT}"
 APP="build/Purrcast.app"
 BIN_NAME="Purrcast"
 BUNDLE_ID="nono.today.purrcast"
-VERSION="0.3.1"
+VERSION="0.3.2"
 
 echo ">> Building (release)..."
 swift build -c release
