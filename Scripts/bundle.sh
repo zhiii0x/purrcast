@@ -56,16 +56,27 @@ cat > "${APP}/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Prefer a stable code-signing identity so macOS TCC grants (Screen Recording,
-# Microphone) survive rebuilds. Ad-hoc signatures change cdhash every build and
-# silently invalidate the grant. Override with PURRCAST_SIGN_ID=<sha|name>.
-SIGN_ID="${PURRCAST_SIGN_ID:-7494702DC0F96C55601CBBA540AE6F683F64428B}"  # Apple Development: Chih Han Lin
+# Sign dev builds with the SAME identity as release (Scripts/package.sh).
+#
+# TCC keys a grant on the code-signing Designated Requirement, not the bundle id.
+# Signing dev builds with an Apple Development identity and release builds with
+# Developer ID produced two separate TCC identities that both display as
+# "Purrcast" in System Settings — so the switch looked enabled while the build
+# you were actually running had no grant at all, and kept asking forever.
+# One identity for both = one grant, whichever build you launch.
+# Override with PURRCAST_SIGN_ID=<sha|name>.
+SIGN_ID="${PURRCAST_SIGN_ID:-Developer ID Application: Frank Lin (766AZHGT3J)}"
+ENTS="${ROOT}/Scripts/Purrcast.entitlements"
 if security find-identity -v -p codesigning 2>/dev/null | grep -q "${SIGN_ID}"; then
-    echo ">> Signing with stable identity ${SIGN_ID}"
-    codesign --force --deep --sign "${SIGN_ID}" "${APP}"
+    echo ">> Signing with release identity: ${SIGN_ID}"
+    # Same flags as package.sh (hardened runtime + entitlements, no --deep) so a
+    # dev build behaves like a shipping one — the missing microphone entitlement
+    # in 0.3.0 survived precisely because dev builds were signed more loosely.
+    codesign --force --options runtime --entitlements "${ENTS}" \
+             --sign "${SIGN_ID}" "${APP}"
 else
-    echo ">> Stable identity not found — falling back to ad-hoc (grant will not persist across rebuilds)"
-    codesign --force --deep --sign - "${APP}"
+    echo ">> Release identity not found — falling back to ad-hoc (grant will not persist across rebuilds)"
+    codesign --force --sign - "${APP}"
 fi
 
 echo "OK: built ${APP}"

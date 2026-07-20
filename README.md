@@ -138,13 +138,28 @@ install DMG, and `Scripts/make-readme-assets.swift` renders the images above.
 
 **Why permission grants used to disappear (and why they don't now).** macOS TCC
 keys a Screen Recording / Microphone grant on the app's code-signing
-**Designated Requirement**. `Scripts/bundle.sh` signs dev builds with a stable
-Apple Development identity, so that requirement — and the grant — stays constant
-across every `swift build`. Ad-hoc signing (`codesign -s -`) produces a new
-`cdhash` on every rebuild, which macOS treats as a different app and silently
-invalidates the grant. If no usable identity is found in the keychain,
-`bundle.sh` falls back to ad-hoc signing and you'll need to re-grant permissions
-after each rebuild.
+**Designated Requirement** — not on the bundle id. Two consequences:
+
+1. Ad-hoc signing (`codesign -s -`) produces a new `cdhash` on every rebuild,
+   which macOS treats as a different app and silently invalidates the grant.
+   `bundle.sh` only falls back to ad-hoc if no usable identity is in the keychain.
+2. **Dev and release builds must be signed with the same identity.** Signing dev
+   builds with an Apple Development certificate and release builds with
+   Developer ID creates *two* TCC identities that both display as "Purrcast" in
+   System Settings. The switch looks enabled while the build you're actually
+   running has no grant at all — and asks for permission on every launch, no
+   matter how many times you grant it. `bundle.sh` and `package.sh` therefore
+   both sign with `Developer ID Application`, with the same hardened-runtime
+   flags and entitlements, so a dev build is TCC-identical to a shipping one.
+
+To inspect what a grant is actually bound to:
+
+```bash
+sqlite3 ~/Library/Application\ Support/com.apple.TCC/TCC.db \
+  "select service, hex(csreq) from access where client like '%purrcast%';"
+# decode the blob → it names the exact certificate the grant was issued to
+codesign -d -r- /Applications/Purrcast.app   # compare against the app's own DR
+```
 
 > `CGPreflightScreenCaptureAccess()` only reports the true grant state when the
 > app is launched via **LaunchServices (`open`)** — running the binary directly
@@ -301,7 +316,19 @@ MAKE_DMG=1 VERSION=0.2.0 Scripts/package.sh    # -> dist/Purrcast-0.2.0.dmg
 <details>
 <summary><strong>開發者筆記：TCC 穩定簽章與 CLI 除錯旗標</strong></summary>
 
-**為什麼權限授權以前會消失（現在為什麼不會）。** macOS TCC 會把螢幕錄製／麥克風的授權，綁定在 app 簽章的 **Designated Requirement** 上。`Scripts/bundle.sh` 用穩定的 Apple Development 身分簽署開發版建置，讓這個 requirement——以及授權——在每次 `swift build` 之後都維持不變。Ad-hoc 簽章（`codesign -s -`）則不然：每次重新建置都會產生新的 `cdhash`，macOS 會視為不同的 app，悄悄讓授權失效。如果 keychain 裡找不到可用的身分，`bundle.sh` 會退回 ad-hoc 簽章，之後每次重新建置都要重新授權。
+**為什麼權限授權以前會消失（現在為什麼不會）。** macOS TCC 是把螢幕錄製／麥克風的授權綁在 app 簽章的 **Designated Requirement** 上，**不是綁 bundle id**。這帶來兩個後果：
+
+1. Ad-hoc 簽章（`codesign -s -`）每次重新建置都會產生新的 `cdhash`，macOS 視為不同的 app，授權就悄悄失效。只有在 keychain 找不到可用身分時 `bundle.sh` 才會退回 ad-hoc。
+2. **開發版和發佈版必須用同一個身分簽。** 開發版用 Apple Development、發佈版用 Developer ID 的話，TCC 裡會存在**兩個**身分，而系統設定裡兩個都顯示成「Purrcast」。於是開關看起來是開的，但你實際在跑的那一份根本沒有授權——每次開都要求授權，授權幾次都沒用。所以 `bundle.sh` 和 `package.sh` 現在都用 `Developer ID Application` 簽，連 hardened runtime 旗標和 entitlements 都一致，開發版在 TCC 眼中和出貨版是同一個 app。
+
+要查一筆授權到底綁在誰身上：
+
+```bash
+sqlite3 ~/Library/Application\ Support/com.apple.TCC/TCC.db \
+  "select service, hex(csreq) from access where client like '%purrcast%';"
+# 把 blob 解出來，裡面直接寫著這筆授權是發給哪張憑證的
+codesign -d -r- /Applications/Purrcast.app   # 和 app 自己的 DR 比對
+```
 
 > `CGPreflightScreenCaptureAccess()` 只有在 app 透過 **LaunchServices（`open`）** 啟動時，才會回報真實的授權狀態——直接從 shell 執行執行檔會得到錯誤的否定結果，除錯時不要輕信它。
 
