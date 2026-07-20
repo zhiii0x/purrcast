@@ -147,6 +147,34 @@ final class ZoomEditorModel: ObservableObject {
         return out
     }
 
+    /// Pure deletion: drops the segment's keyframe indices (zin AND zout for a
+    /// manual pair) from the array. Indices shift, so callers must re-`pair`.
+    nonisolated static func removing(segment: ZoomSegment,
+                                     from keyframes: [ClickLogger.Keyframe]) -> [ClickLogger.Keyframe] {
+        var doomed: Set<Int> = [segment.id]
+        if let zi = segment.zoutIndex { doomed.insert(zi) }
+        return keyframes.enumerated()
+            .filter { !doomed.contains($0.offset) }
+            .map(\.element)
+    }
+
+    /// Permanently removes the selected segment from the sidecar — unlike the
+    /// enabled toggle, the point disappears from the timeline entirely.
+    func deleteSelectedSegment() {
+        guard let id = selectedSegmentID,
+              let segment = segments.first(where: { $0.id == id }) else { return }
+        // Bake current inspector edits in first so the other segments' tweaks
+        // survive the re-pair below.
+        keyframes = Self.apply(segments: segments, to: keyframes)
+        keyframes = Self.removing(segment: segment, from: keyframes)
+        selectedSegmentID = nil
+        let prefs = Preferences.shared
+        // Reassigning segments trips the $segments sinks: pendingEdit + the
+        // debounced save persist the deletion like any other edit.
+        segments = Self.pair(keyframes, defaultScale: prefs.zoomScale,
+                             defaultHold: prefs.zoomHold)
+    }
+
     /// Synchronously write any pending segment edits to disk, bypassing the
     /// debounce — render() calls this so the renderer (which re-reads the
     /// sidecar file) never sees a stale, pre-edit state. No-op when nothing
@@ -334,6 +362,13 @@ struct ZoomEditorView: View {
                                     display: String(format: "%.1fs", model.segments[idx].hold),
                                     enabled: model.segments[idx].enabled)
                 }
+                Button(action: { model.deleteSelectedSegment() }) {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help(L10n.t(.deleteSegment))
+                .keyboardShortcut(.delete, modifiers: [])
             } else {
                 Text(model.segments.isEmpty ? L10n.t(.noKeyframes) : L10n.t(.noSelection))
                     .font(.system(size: 11)).foregroundStyle(.secondary)

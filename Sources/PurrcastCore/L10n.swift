@@ -38,6 +38,7 @@ enum L10n {
         case renderButton, noKeyframes, segmentToEnd
         case playPauseHint, noSelection
         case countdownToggle
+        case deleteSegment
         case onboardingTitle, onboardingBack, onboardingNext, onboardingStart, obReplay
         case obWelcomeTitle, obWelcomeBody
         case obPermissionsTitle, obPermissionsBody
@@ -157,6 +158,7 @@ enum L10n {
         case .playPauseHint: return "空白鍵 播放/暫停 · 點時間軸跳播"
         case .noSelection: return "點時間軸色塊選取段落"
         case .countdownToggle: return "開始前倒數 3 秒"
+        case .deleteSegment: return "刪除這個 zoom 點(⌫)"
         case .onboardingTitle: return "功能導覽"
         case .onboardingBack: return "上一步"
         case .onboardingNext: return "下一步"
@@ -242,6 +244,7 @@ enum L10n {
         case .playPauseHint: return "Space to play/pause · click the timeline to seek"
         case .noSelection: return "Click a timeline block to select a segment"
         case .countdownToggle: return "Count down 3s before starting"
+        case .deleteSegment: return "Delete this zoom point (⌫)"
         case .onboardingTitle: return "Feature Tour"
         case .onboardingBack: return "Back"
         case .onboardingNext: return "Next"
