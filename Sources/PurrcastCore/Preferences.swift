@@ -143,30 +143,12 @@ final class Preferences: ObservableObject {
         return movies.appendingPathComponent("Purrcast", isDirectory: true)
     }
 
-    /// Copy known settings keys from a legacy domain when absent in the target.
-    static func copyLegacyDefaults(from legacy: UserDefaults, to target: UserDefaults) {
-        let keys = ["fps", "captureSystemAudio", "captureMicrophone",
-                    "zoomScale", "zoomHold", "zoomSmoothing",
-                    "recordHotKey", "manualZoomHotKey", "language",
-                    "saveDirectory", "showPanelAfterStop", "countdownBeforeRecording"]
-        for key in keys where target.object(forKey: key) == nil {
-            if let value = legacy.object(forKey: key) { target.set(value, forKey: key) }
-        }
-    }
-
-    /// One-time migration from the pre-rename identity (tw.legacy.screenmac):
-    /// copies settings into the new standard domain and moves the default
-    /// recordings folder. Must run before Preferences.shared is first touched.
-    /// Both steps are idempotent, so the completion marker is only set at the
-    /// end — a crash mid-migration retries on the next launch.
-    static func migrateLegacyIfNeeded() {
+    /// Move recordings from the previous default folder to the current one.
+    /// The operation is idempotent and retries after a failed move.
+    static func migrateRecordingsFolderIfNeeded() {
         let std = UserDefaults.standard
         let marker = "purrcastMigrated"
         guard !std.bool(forKey: marker) else { return }
-
-        if let legacy = UserDefaults(suiteName: "tw.legacy.screenmac") {
-            copyLegacyDefaults(from: legacy, to: std)
-        }
 
         // Move the default recordings folder (only when the user never chose
         // a custom location and the new folder doesn't exist yet).

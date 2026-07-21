@@ -129,10 +129,7 @@ public enum AppMain {
     private static var delegate: AppDelegate?
 
     public static func run() {
-        // One-time migration from the pre-rename identity (tw.legacy.screenmac);
-        // must run before Preferences.shared is first touched, including on the
-        // CLI paths below so save-dir resolution matches.
-        Preferences.migrateLegacyIfNeeded()
+        Preferences.migrateRecordingsFolderIfNeeded()
 
         // CLI mode: `Purrcast --check-permission` prints the current Screen Recording
         // grant state and exits — used to confirm the grant survives rebuilds.

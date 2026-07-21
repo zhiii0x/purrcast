@@ -59,7 +59,7 @@
 - `AppMain`:啟動流程尾端(migration、UI 建立之後)`if !Preferences.shared.hasSeenOnboarding { OnboardingWindowController.shared.show() }`。
 - Debug hook:`PURRCAST_OPEN_ONBOARDING=1` 啟動即開視窗(無視標記),沿用既有 hook 模式。
 - `SettingsView` 關於 tab:更新檢查列附近加「功能導覽」小按鈕 → `OnboardingWindowController.shared.show()`。
-- `Preferences`:新增 `hasSeenOnboarding: Bool`(UserDefaults key `"hasSeenOnboarding"`,預設 false;加進 `copyLegacyDefaults` 的 key 清單不需要——ScreenMac 時代沒有這個 key)。
+- `Preferences`:新增 `hasSeenOnboarding: Bool`(UserDefaults key `"hasSeenOnboarding"`,預設 false)。
 
 ## 檔案
 

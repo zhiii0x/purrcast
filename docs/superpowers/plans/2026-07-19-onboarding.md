@@ -79,8 +79,6 @@ Expected: 編譯錯誤 `value of type 'Preferences' has no member 'hasSeenOnboar
         hasSeenOnboarding = defaults.object(forKey: K.hasSeenOnboarding) as? Bool ?? false
 ```
 
-(不加進 `copyLegacyDefaults` 清單——ScreenMac 時代沒有這個 key。)
-
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `swift test --filter PreferencesTests 2>&1 | tail -5`

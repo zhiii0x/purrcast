@@ -86,25 +86,3 @@ import Carbon.HIToolbox
     let back = try JSONDecoder().decode(HotKeyCombo.self, from: JSONEncoder().encode(c))
     #expect(back == c)
 }
-
-@Test func legacyDefaultsCopyPreservesTypesAndRespectsExisting() {
-    let legacyName = "test-legacy-\(UUID().uuidString)"
-    let targetName = "test-target-\(UUID().uuidString)"
-    defer {
-        UserDefaults().removePersistentDomain(forName: legacyName)
-        UserDefaults().removePersistentDomain(forName: targetName)
-    }
-    let legacy = UserDefaults(suiteName: legacyName)!
-    let target = UserDefaults(suiteName: targetName)!
-    legacy.set(30, forKey: "fps")
-    legacy.set("zh", forKey: "language")
-    legacy.set(Data([1, 2, 3]), forKey: "recordHotKey")
-    target.set(60, forKey: "fps")   // existing value must win
-
-    Preferences.copyLegacyDefaults(from: legacy, to: target)
-
-    #expect(target.integer(forKey: "fps") == 60)               // not overwritten
-    #expect(target.string(forKey: "language") == "zh")         // copied
-    #expect(target.data(forKey: "recordHotKey") == Data([1, 2, 3]))  // Data preserved
-    #expect(target.object(forKey: "zoomScale") == nil)         // absent stays absent
-}
